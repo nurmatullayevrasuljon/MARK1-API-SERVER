@@ -1,0 +1,5099 @@
+// ============================================================
+// 📦 USER DATA LOADING (SODDALASHTIRILGAN)
+// ============================================================
+function loadUserData() {
+  const Auth = window.AuthSystem;
+
+  if (!Auth || typeof Auth.getCurrentUser !== "function") {
+    return false;
+  }
+
+  const userData =
+    typeof Auth.getCurrentUserFullData === "function"
+      ? Auth.getCurrentUserFullData()
+      : Auth.getCurrentUser();
+
+  if (!userData) {
+    return false;
+  }
+
+  products = chooseUserArray(userData.products, products, []);
+  categories = chooseUserArray(userData.categories, categories, ['Electronics']);
+  sales = chooseUserArray(userData.sales, sales, []);
+  debtors = chooseUserArray(userData.debtors, debtors, []);
+  paidDebtors = chooseUserArray(userData.paidDebtors, paidDebtors, []);
+  smsHistory = chooseUserArray(userData.smsHistory, smsHistory, []);
+
+  persistUserData({
+    products,
+    categories,
+    sales,
+    debtors,
+    paidDebtors,
+    smsHistory
+  });
+
+  console.log('✅ User data loaded:', userData.email);
+  return true;
+}
+
+
+// KEYIN SIZNING BARCHA ESKI KODINGIZ...
+
+
+// Welcome text animation
+const items = document.querySelectorAll(".reveal");
+
+const observer = new IntersectionObserver(
+  entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("active");
+      }
+    });
+  },
+  { threshold: 0.15 }
+);
+
+items.forEach(el => observer.observe(el));
+
+/* ===============================================
+   BUGUNGI DAROMAD COUNTER (dailySales ichida)
+=============================================== */
+function updateDailySalesPageCounter() {
+  const counterEl = document.getElementById("dailySalesPageCounter");
+  const changeEl = document.getElementById("dailySalesPageChange");
+
+  if (!counterEl || !changeEl) return;
+
+  const today = getToday();
+  const todayTotal = calculateTodayRevenue(today);
+  const yesterdayTotal = Number(localStorage.getItem("yesterdaySalesTotal")) || 0;
+
+  const lastShown = Number(counterEl.dataset.lastValue || 0);
+
+  // Counter animatsiya
+  if (todayTotal !== lastShown) {
+    animateCounter(counterEl, lastShown, todayTotal);
+    counterEl.dataset.lastValue = todayTotal;
+  } else {
+    counterEl.innerText = todayTotal.toLocaleString();
+  }
+
+  // Animatsiya tugagandan keyin UZS qo'shish
+  setTimeout(() => {
+    counterEl.innerHTML = `${todayTotal.toLocaleString()} <small style="font-size:0.6em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+  }, 1200);
+
+  // REAL FOIZ HISOBLASH
+  if (todayTotal === 0 && yesterdayTotal === 0) {
+    changeEl.innerText = "Bugun savdo yo'q";
+    changeEl.className = "counter-change text-muted";
+  }
+  else if (yesterdayTotal === 0 && todayTotal > 0) {
+    changeEl.innerText = "▲ Yangi savdolar boshlandi";
+    changeEl.className = "counter-change text-success";
+  }
+  else if (todayTotal === 0 && yesterdayTotal > 0) {
+    changeEl.innerText = "▼ 100% kamaydi (kechaga nisbatan)";
+    changeEl.className = "counter-change text-danger";
+  }
+  else {
+    const percent = ((todayTotal - yesterdayTotal) / yesterdayTotal) * 100;
+
+    if (percent > 0) {
+      changeEl.innerText = `▲ ${percent.toFixed(1)}% kechaga nisbatan`;
+      changeEl.className = "counter-change text-success";
+    } else if (percent < 0) {
+      changeEl.innerText = `▼ ${Math.abs(percent).toFixed(1)}% kechaga nisbatan`;
+      changeEl.className = "counter-change text-danger";
+    } else {
+      changeEl.innerText = "Kecha bilan teng";
+      changeEl.className = "counter-change text-muted";
+    }
+  }
+}
+
+// Dashboard'dagi umumiy qarzdorlik counterini yangilash (SUM + COUNT)
+function updateTotalDebtCounter() {
+  const counterEl = document.querySelector('.counter[data-key="totalDebt"]');
+  const countEl = document.querySelector('.debt-count-badge');
+
+  if (!counterEl) return;
+
+  // Barcha qarzdorlarning umumiy qarzini hisoblash
+  const totalDebt = debtors.reduce((sum, d) => sum + Number(d.amount || 0), 0);
+  const debtorCount = debtors.length;
+  const lastShown = Number(counterEl.dataset.lastValue || 0);
+
+  // Counter animatsiya
+  if (totalDebt !== lastShown) {
+    let current = lastShown;
+    const step = Math.ceil(Math.abs(totalDebt - lastShown) / 60);
+
+    const interval = setInterval(() => {
+      if (totalDebt > lastShown) {
+        current += step;
+        if (current >= totalDebt) {
+          counterEl.innerHTML = `${totalDebt.toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+          clearInterval(interval);
+        } else {
+          counterEl.innerHTML = `${Math.floor(current).toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+        }
+      } else {
+        current -= step;
+        if (current <= totalDebt) {
+          counterEl.innerHTML = `${totalDebt.toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+          clearInterval(interval);
+        } else {
+          counterEl.innerHTML = `${Math.floor(current).toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+        }
+      }
+    }, 20);
+
+    counterEl.dataset.lastValue = totalDebt;
+  } else {
+    counterEl.innerHTML = `${totalDebt.toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+  }
+
+  // Qarzdorlar sonini ko'rsatish
+  if (countEl) {
+    countEl.textContent = `${debtorCount} ta qarzdordan`;
+  }
+}
+
+/* ===============================================
+   NAVIGATION (Active sahifa saqlanadi)
+=============================================== */
+const navItems = document.querySelectorAll(".nav-item");
+const sections = document.querySelectorAll(".section");
+const pageTitle = document.getElementById("pageTitle");
+
+function openPage(pageId, titleText) {
+  const targetSection = document.getElementById(pageId) || document.getElementById("dashboard");
+  if (!targetSection) return;
+
+  const safePageId = targetSection.id;
+  const activeNav = document.querySelector(`.nav-item[data-target="${safePageId}"]`);
+  const activeMobileNav = document.querySelector(`.mobile-bottom-nav button[data-target="${safePageId}"]`);
+  const safeTitle = titleText || activeNav?.innerText.trim() || activeMobileNav?.innerText.trim() || "Dashboard";
+
+  navItems.forEach(n => n.classList.remove("active"));
+  activeNav?.classList.add("active");
+
+  document.querySelectorAll(".mobile-bottom-nav button").forEach(n => n.classList.remove("active"));
+  activeMobileNav?.classList.add("active");
+
+  sections.forEach(s => s.classList.remove("active"));
+  targetSection.classList.add("active");
+
+  if (pageTitle) {
+    pageTitle.innerText = safeTitle;
+  }
+
+  localStorage.setItem("activePage", safePageId);
+  localStorage.setItem("activePageTitle", safeTitle);
+}
+
+navItems.forEach(item => {
+  item.addEventListener("click", () => {
+    openPage(item.dataset.target, item.innerText.trim());
+  });
+});
+
+/* ===============================================
+   SANA VA VAQT
+=============================================== */
+function toLocalDate(value = new Date()) {
+  if (value instanceof Date) {
+    return new Date(value.getTime());
+  }
+
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split("-").map(Number);
+    return new Date(year, month - 1, day);
+  }
+
+  return new Date(value);
+}
+
+function getDateKey(value = new Date()) {
+  const date = toLocalDate(value);
+  if (isNaN(date.getTime())) return "";
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function getCurrentLocalDateTime() {
+  const date = new Date();
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const seconds = String(date.getSeconds()).padStart(2, "0");
+  const milliseconds = String(date.getMilliseconds()).padStart(3, "0");
+
+  return `${getDateKey(date)}T${hours}:${minutes}:${seconds}.${milliseconds}`;
+}
+
+function getToday() {
+  return getDateKey(new Date());
+}
+
+function getYesterday() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return getDateKey(d);
+}
+
+function getCurrentTimestamp() {
+  return new Date().getTime();
+}
+
+function isToday(dateStr) {
+  return getDateKey(dateStr) === getToday();
+}
+
+/* ===============================================
+   STORAGE
+=============================================== */
+function parseStoredArray(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    const parsed = value ? JSON.parse(value) : fallback;
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch (err) {
+    console.warn(`Saqlangan ${key} ma'lumoti o'qilmadi:`, err);
+    return fallback;
+  }
+}
+
+function chooseUserArray(userValue, legacyValue, fallback) {
+  if (Array.isArray(userValue) && userValue.length > 0) {
+    return [...userValue];
+  }
+
+  if (Array.isArray(legacyValue) && legacyValue.length > 0) {
+    return [...legacyValue];
+  }
+
+  if (Array.isArray(userValue)) {
+    return [...userValue];
+  }
+
+  return [...fallback];
+}
+
+function persistUserData(updates) {
+  const Auth = window.AuthSystem;
+
+  if (
+    Auth &&
+    typeof Auth.updateCurrentUserData === "function" &&
+    typeof Auth.isSessionValid === "function" &&
+    Auth.isSessionValid()
+  ) {
+    Auth.updateCurrentUserData(updates);
+  }
+}
+
+let products = parseStoredArray("products", []);
+let categories = parseStoredArray("categories", ["Electronics"]);
+let sales = parseStoredArray("sales", []);
+let debtors = parseStoredArray("crmDebtors", []);
+let paidDebtors = parseStoredArray("crmPaidDebtors", []);
+let smsHistory = parseStoredArray("smsHistory", []);
+let editingId = null;
+let currentFilter = 'all';
+let currentSmsDebtorId = null;
+let transactionFilter = "daily";
+let transactionSearchQuery = "";
+
+loadUserData();
+
+// Chart instances
+let chartInstances = {
+  weekly: null,
+  daily: null
+};
+
+function getApiBaseUrl() {
+  return window.CRM_API_URL || "https://backend-api-production-87e9.up.railway.app";
+}
+
+function getApiErrorMessage(error, fallback) {
+  const detail = error && error.response && error.response.data && error.response.data.detail;
+
+  if (Array.isArray(detail) && detail.length) {
+    return detail.map(item => item.msg || item.message || String(item)).join("\n");
+  }
+
+  if (typeof detail === "string") {
+    return detail;
+  }
+
+  return fallback || "Server bilan bog'lanishda xatolik yuz berdi.";
+}
+
+function normalizeApiAssetUrl(url) {
+  if (!url) return "img/product.jpg";
+  if (/^https?:\/\//i.test(url) || String(url).startsWith("data:")) return url;
+  return getApiBaseUrl().replace(/\/$/, "") + "/" + String(url).replace(/^\//, "");
+}
+
+function mapApiProduct(product) {
+  const existing = products.find(item => item.id === product.id) || {};
+  const quantity = Number(product.quantity) || 0;
+  const category = product.category || null;
+  const unit = product.unit === "kg" ? "kg" : "dona";
+
+  return {
+    id: product.id,
+    name: product.name || "",
+    categoryId: category ? category.id : null,
+    category: category ? category.name : "Kategoriyasiz",
+    image: normalizeApiAssetUrl(product.image_url),
+    imageUrl: normalizeApiAssetUrl(product.image_url),
+    costPrice: Number(product.cost_price) || 0,
+    price: Number(product.sell_price) || 0,
+    currency: "UZS",
+    stock: quantity,
+    initialStock: Math.max(Number(existing.initialStock) || 0, quantity),
+    unit,
+    isLowStock: !!product.is_low_stock,
+    createdAt: product.created_at || null
+  };
+}
+
+function mapApiSale(sale, item) {
+  const product = item.product || products.find(p => p.id === item.product_id) || null;
+  const category = product && product.category
+    ? (typeof product.category === "string" ? product.category : product.category.name)
+    : (product && product.categoryName) || "Kategoriyasiz";
+
+  return {
+    id: sale.id,
+    itemId: item.id,
+    sessionId: sale.notes || "api",
+    productId: item.product_id,
+    name: product ? product.name : "Mahsulot",
+    category,
+    qty: Number(item.quantity) || 0,
+    unit: product ? product.unit : "dona",
+    price: Number(item.unit_price) || 0,
+    total: Number(item.total_price) || Number(sale.total_amount) || 0,
+    currency: "UZS",
+    status: sale.status || "sold",
+    paymentType: sale.payment_type || "cash",
+    date: sale.sold_at || getCurrentLocalDateTime(),
+    timestamp: new Date(sale.sold_at || Date.now()).getTime()
+  };
+}
+
+function mapApiDebtor(debtor) {
+  return {
+    id: debtor.id,
+    name: debtor.full_name || "",
+    phone: debtor.phone || "",
+    amount: Number(debtor.remaining_amount ?? debtor.debt_amount) || 0,
+    originalAmount: Number(debtor.debt_amount) || 0,
+    paidAmount: Number(debtor.paid_amount) || 0,
+    debtDate: debtor.debt_date || debtor.created_at || getCurrentLocalDateTime(),
+    returnDate: debtor.due_date || getCurrentLocalDateTime(),
+    notes: debtor.notes || "",
+    status: debtor.status || "normal",
+    isActive: debtor.is_active !== false
+  };
+}
+
+function toApiDateTime(dateValue) {
+  if (!dateValue) return new Date().toISOString();
+  if (String(dateValue).includes("T")) return new Date(dateValue).toISOString();
+  return new Date(`${dateValue}T00:00:00`).toISOString();
+}
+
+function saveProducts() {
+  localStorage.setItem("products", JSON.stringify(products));
+  persistUserData({ products });
+}
+
+function saveCategories() {
+  localStorage.setItem("categories", JSON.stringify(categories));
+  persistUserData({ categories });
+}
+
+function saveSales() {
+  localStorage.setItem("sales", JSON.stringify(sales));
+  persistUserData({ sales });
+}
+
+function saveDebtors() {
+  localStorage.setItem('crmDebtors', JSON.stringify(debtors));
+  localStorage.setItem('crmPaidDebtors', JSON.stringify(paidDebtors));
+  persistUserData({ debtors, paidDebtors });
+}
+
+function saveSmsHistory() {
+  localStorage.setItem('smsHistory', JSON.stringify(smsHistory));
+  persistUserData({ smsHistory });
+}
+
+/* ===============================================
+   COUNTER ANIMATION
+=============================================== */
+function animateCounter(element, fromValue, toValue) {
+  let current = fromValue;
+  const step = Math.ceil(Math.abs(toValue - fromValue) / 60);
+
+  const interval = setInterval(() => {
+    if (toValue > fromValue) {
+      current += step;
+      if (current >= toValue) {
+        element.innerText = toValue.toLocaleString();
+        clearInterval(interval);
+      } else {
+        element.innerText = Math.floor(current).toLocaleString();
+      }
+    } else {
+      current -= step;
+      if (current <= toValue) {
+        element.innerText = toValue.toLocaleString();
+        clearInterval(interval);
+      } else {
+        element.innerText = Math.floor(current).toLocaleString();
+      }
+    }
+  }, 20);
+}
+
+/* ===============================================
+   KUN O'ZGARISHINI TEKSHIRISH (00:00 da reset)
+=============================================== */
+function checkAndResetDailyIfNeeded() {
+  const savedDate = localStorage.getItem("currentSalesDate");
+  const today = getToday();
+
+  if (savedDate !== today) {
+    const todayTotal = calculateTodayRevenue(savedDate || getYesterday());
+    localStorage.setItem("yesterdaySalesTotal", todayTotal);
+    localStorage.setItem("currentSalesDate", today);
+
+    const oldSales = sales.filter(s => getDateKey(s.date) !== today);
+    console.log(`Kun o'zgardi! Kechagi savdo: ${todayTotal} UZS`);
+    console.log(`${oldSales.length} ta eski sotuv o'chirildi`);
+
+    return true;
+  }
+
+  return false;
+}
+
+/* ===============================================
+   KUNLIK SAVDO HISOBLASH (FAQAT BUGUN)
+=============================================== */
+function calculateTodayRevenue(date = getToday()) {
+  return sales
+    .filter(s => s.status === "sold" && getDateKey(s.date) === date)
+    .reduce((sum, s) => sum + Number(s.total), 0);
+}
+
+/* ===============================================
+   OYLIK DAROMAD HISOBLASH
+=============================================== */
+function getFirstSaleDate() {
+  if (sales.length === 0) return null;
+
+  const sortedSales = [...sales].sort((a, b) =>
+    new Date(a.date).getTime() - new Date(b.date).getTime()
+  );
+
+  return getDateKey(sortedSales[0].date);
+}
+
+function calculateMonthlyRevenue(date = getToday()) {
+  const [year, month] = date.split('-');
+
+  return sales
+    .filter(s => {
+      if (s.status !== "sold") return false;
+      const [sYear, sMonth] = getDateKey(s.date).split('-');
+      return sYear === year && sMonth === month;
+    })
+    .reduce((sum, s) => sum + Number(s.total), 0);
+}
+
+function getPreviousMonthRevenue() {
+  const today = new Date();
+  today.setMonth(today.getMonth() - 1);
+  const prevMonth = getDateKey(today);
+
+  return calculateMonthlyRevenue(prevMonth);
+}
+
+/* ===============================================
+   OYLIK DAROMAD COUNTER (UZS ni saqlab qolish - FIXED)
+=============================================== */
+function updateMonthlyRevenueUI() {
+  const counterEl = document.querySelector('.counter[data-key="totalRevenue"]');
+  const changeEl = document.getElementById("monthlyRevenueChange");
+
+  if (!counterEl) return;
+
+  const firstSaleDate = getFirstSaleDate();
+
+  if (!firstSaleDate) {
+    counterEl.innerHTML = `0 <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+    counterEl.dataset.lastValue = 0;
+
+    if (changeEl) {
+      changeEl.innerText = "Hali sotuv boshlanmagan";
+      changeEl.className = "counter-change text-muted";
+    }
+    return;
+  }
+
+  const firstDate = new Date(firstSaleDate);
+  const today = new Date();
+
+  const monthsDiff = (today.getFullYear() - firstDate.getFullYear()) * 12 +
+    (today.getMonth() - firstDate.getMonth());
+
+  const currentMonth = calculateMonthlyRevenue();
+  const lastShown = Number(counterEl.dataset.lastValue || 0);
+
+  if (currentMonth !== lastShown) {
+    let current = lastShown;
+    const step = Math.ceil(Math.abs(currentMonth - lastShown) / 60);
+
+    const interval = setInterval(() => {
+      if (currentMonth > lastShown) {
+        current += step;
+        if (current >= currentMonth) {
+          counterEl.innerHTML = `${currentMonth.toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+          clearInterval(interval);
+        } else {
+          counterEl.innerHTML = `${Math.floor(current).toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+        }
+      } else {
+        current -= step;
+        if (current <= currentMonth) {
+          counterEl.innerHTML = `${currentMonth.toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+          clearInterval(interval);
+        } else {
+          counterEl.innerHTML = `${Math.floor(current).toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+        }
+      }
+    }, 20);
+
+    counterEl.dataset.lastValue = currentMonth;
+  } else {
+    counterEl.innerHTML = `${currentMonth.toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+  }
+
+  if (changeEl) {
+    if (monthsDiff === 0) {
+      changeEl.innerText = "📊 Birinchi oy (0%)";
+      changeEl.className = "counter-change text-info";
+    }
+    else {
+      const previousMonth = getPreviousMonthRevenue();
+
+      if (previousMonth === 0 && currentMonth > 0) {
+        changeEl.innerText = "▲ Yangi oylik savdo boshlandi";
+        changeEl.className = "counter-change text-success";
+      }
+      else if (previousMonth === 0) {
+        changeEl.innerText = "O'tgan oy savdo bo'lmagan";
+        changeEl.className = "counter-change text-muted";
+      }
+      else {
+        const percent = ((currentMonth - previousMonth) / previousMonth) * 100;
+
+        if (percent > 0) {
+          changeEl.innerText = `▲ ${percent.toFixed(1)}% o'tgan oyga nisbatan`;
+          changeEl.className = "counter-change text-success";
+        }
+        else if (percent < 0) {
+          changeEl.innerText = `▼ ${Math.abs(percent).toFixed(1)}% o'tgan oyga nisbatan`;
+          changeEl.className = "counter-change text-danger";
+        }
+        else {
+          changeEl.innerText = "O'tgan oy bilan teng (0%)";
+          changeEl.className = "counter-change text-muted";
+        }
+      }
+    }
+  }
+}
+
+/* ===============================================
+   HAFTALIK DAROMAD (Oxirgi 7 kun)
+=============================================== */
+function calculateWeeklyRevenue() {
+  const weekData = [];
+  const today = new Date();
+
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date(today);
+    date.setDate(date.getDate() - i);
+    const dateStr = getDateKey(date);
+
+    const dayRevenue = sales
+      .filter(s => s.status === "sold" && getDateKey(s.date) === dateStr)
+      .reduce((sum, s) => sum + Number(s.total), 0);
+
+    weekData.push(dayRevenue);
+  }
+
+  return weekData;
+}
+
+/* ===============================================
+   BUGUNGI DAROMAD COUNTER (Real animation)
+=============================================== */
+function updateDailySalesCounter() {
+  const counterEl = document.getElementById("dailySalesCounter");
+  const changeEl = document.getElementById("dailySalesChange");
+
+  if (!counterEl || !changeEl) return;
+
+  const dayChanged = checkAndResetDailyIfNeeded();
+
+  const today = getToday();
+  const todayTotal = calculateTodayRevenue(today);
+
+  const yesterdayTotal = Number(localStorage.getItem("yesterdaySalesTotal")) || 0;
+
+  const lastShown = Number(counterEl.dataset.lastValue || 0);
+
+  if (dayChanged) {
+    counterEl.innerHTML = `0 <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+    counterEl.dataset.lastValue = 0;
+    animateCounter(counterEl, 0, todayTotal);
+  }
+  else if (todayTotal !== lastShown) {
+    animateCounter(counterEl, lastShown, todayTotal);
+  }
+  else {
+    counterEl.innerText = todayTotal.toLocaleString();
+  }
+
+  counterEl.dataset.lastValue = todayTotal;
+
+  setTimeout(() => {
+    counterEl.innerHTML = `${todayTotal.toLocaleString()} <small style="font-size:0.6em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+  }, 1200);
+
+  if (todayTotal === 0 && yesterdayTotal === 0) {
+    changeEl.innerText = "Bugun savdo yo'q";
+    changeEl.className = "counter-change text-muted";
+  }
+  else if (yesterdayTotal === 0 && todayTotal > 0) {
+    changeEl.innerText = "▲ Yangi savdolar boshlandi";
+    changeEl.className = "counter-change text-success";
+  }
+  else if (todayTotal === 0 && yesterdayTotal > 0) {
+    changeEl.innerText = "▼ 100% kamaydi (kechaga nisbatan)";
+    changeEl.className = "counter-change text-danger";
+  }
+  else {
+    const percent = ((todayTotal - yesterdayTotal) / yesterdayTotal) * 100;
+
+    if (percent > 0) {
+      changeEl.innerText = `▲ ${percent.toFixed(1)}% kechaga nisbatan`;
+      changeEl.className = "counter-change text-success";
+    } else if (percent < 0) {
+      changeEl.innerText = `▼ ${Math.abs(percent).toFixed(1)}% kechaga nisbatan`;
+      changeEl.className = "counter-change text-danger";
+    } else {
+      changeEl.innerText = "Kecha bilan teng";
+      changeEl.className = "counter-change text-muted";
+    }
+  }
+}
+
+/* ===============================================
+   SOTUV HOLATI (7 kunlik real trend)
+=============================================== */
+function getSalesStatus(product) {
+  if (!product) {
+    return `<span class="badge badge-secondary">Ma'lumot yo'q</span>`;
+  }
+
+  const baseStock = Number(product.initialStock ?? product.stock);
+
+  if (!baseStock || isNaN(baseStock) || baseStock <= 0) {
+    return `<span class="badge badge-secondary">Stok noto'g'ri</span>`;
+  }
+
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+  let sold = 0;
+
+  sales.forEach(s => {
+    if (s.productId === product.id && s.status === "sold") {
+      const qty = Number(s.qty);
+      const date = toLocalDate(s.date);
+
+      if (!isNaN(qty) && date >= sevenDaysAgo) {
+        sold += qty;
+      }
+    }
+  });
+
+  if (sold === 0) {
+    return `<span class="badge badge-dark">0% – Sotilmayapti</span>`;
+  }
+
+  const percent = Math.round((sold / baseStock) * 100);
+
+  if (percent <= 10) {
+    return `<span class="badge badge-danger">${percent}% – Kam sotilgan</span>`;
+  }
+
+  if (percent <= 50) {
+    return `<span class="badge badge-warning">${percent}% – O'rtacha</span>`;
+  }
+
+  return `<span class="badge badge-success">${percent}% – Ko'p sotilgan</span>`;
+}
+
+/* ===============================================
+   KATEGORIYALAR
+=============================================== */
+const productCategory = document.getElementById("productCategory");
+
+function renderCategories(selected = null) {
+  if (!productCategory) return;
+
+  if (globalCategories.length) {
+    productCategory.innerHTML = globalCategories
+      .map(c => `<option value="${c.id}">${c.name}</option>`)
+      .join("");
+  } else {
+    productCategory.innerHTML = categories
+      .map(c => `<option value="">${c}</option>`)
+      .join("");
+  }
+
+  if (selected !== null && selected !== undefined) {
+    const selectedCategory = globalCategories.find(c => c.id == selected || c.name === selected);
+    productCategory.value = selectedCategory ? String(selectedCategory.id) : String(selected);
+  }
+}
+
+// /* ===============================================
+//    MAHSULOTLAR - RENDER (data-label bilan)
+// =============================================== */
+// const productTable = document.getElementById("productTable");
+
+// function renderProducts(list = products) {
+//   if (!productTable) return;
+//   productTable.innerHTML = "";
+
+//   if (list.length === 0) {
+//     productTable.innerHTML = `
+//       <tr>
+//         <td colspan="7" class="text-center text-muted py-3">
+//           Mahsulotlar topilmadi
+//         </td>
+//       </tr>
+//     `;
+//     return;
+//   }
+
+//   list.forEach(p => {
+//     const stockUI = getStockUI(p);
+
+//     productTable.innerHTML += `
+//       <tr class="${stockUI.color === "danger" ? "table-danger" : ""}">
+//         <td data-label="Rasm">
+//           <img src="${p.image}" class="product-img">
+//         </td>
+//         <td data-label="Nomi">${p.name}</td>
+//         <td data-label="Kategoriya">${p.category}</td>
+//         <td data-label="Narx">${p.price.toLocaleString()} ${p.currency}</td>
+
+//         <!-- ZAXIRA DIZAYNI -->
+//         <td data-label="Zaxira">
+//           <div class="stock-cell">
+//             <div class="stock-text">
+//               ${p.stock} / ${p.initialStock} ${p.unit}
+//             </div>
+
+//             <div class="progress stock-progress">
+//               <div class="progress-bar bg-${stockUI.color}"
+//                    style="width:${stockUI.percent}%">
+//               </div>
+//             </div>
+//           </div>
+//         </td>
+
+//         <td data-label="Holat">${getSalesStatus(p)}</td>
+
+//         <td data-label="Harakatlar">
+//           <a href="#" onclick="editProduct(${p.id})">Edit</a>
+//           <a href="index.html" class="text-danger ml-2"
+//              onclick="deleteProduct(${p.id})">Delete</a>
+//         </td>
+//       </tr>
+//     `;
+//   });
+// }
+/* ===============================================
+   MAHSULOTLAR - RENDER (data-label bilan)
+=============================================== */
+
+const productTable = document.getElementById("productTable");
+
+function renderProducts(list = products) {
+  if (!productTable) return;
+
+  productTable.innerHTML = "";
+
+  // Agar mahsulot bo‘lmasa
+  if (list.length === 0) {
+    productTable.innerHTML = `
+      <tr>
+        <td colspan="7" class="text-center text-muted py-3">
+          Mahsulotlar topilmadi
+        </td>
+      </tr>
+    `;
+    if (typeof renderLowStockAlerts === "function") renderLowStockAlerts(products);
+    if (typeof updateInventoryBalanceUI === "function") updateInventoryBalanceUI();
+    return;
+  }
+
+  // Mahsulotlarni chiqarish
+  list.forEach((p) => {
+    const stockUI = getStockUI(p);
+
+    productTable.innerHTML += `
+      <tr class="${stockUI.color === "danger" ? "table-danger" : ""}">
+        
+        <!-- Rasm -->
+        <td data-label="Rasm">
+          <img src="${p.image}" class="product-img">
+        </td>
+
+        <!-- Nomi -->
+        <td data-label="Nomi">${p.name}</td>
+
+        <!-- Kategoriya -->
+        <td data-label="Kategoriya">${p.category}</td>
+
+        <!-- Narx -->
+        <td data-label="Narx">
+          ${p.price.toLocaleString()} ${p.currency}
+        </td>
+
+        <!-- Zaxira -->
+        <td data-label="Zaxira">
+          <div class="stock-cell">
+
+            <div class="stock-text">
+              ${p.stock} / ${p.initialStock} ${p.unit}
+            </div>
+
+            <div class="progress stock-progress">
+              <div 
+                class="progress-bar bg-${stockUI.color}"
+                style="width:${stockUI.percent}%">
+              </div>
+            </div>
+
+          </div>
+        </td>
+
+        <!-- Holat -->
+        <td data-label="Holat">
+          ${getSalesStatus(p)}
+        </td>
+
+        <!-- Harakatlar -->
+        <td data-label="Harakatlar">
+
+          <!-- EDIT -->
+          <button 
+            class="btn btn-sm btn-edit"
+            onclick="editProduct(${p.id})">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+            </svg>
+
+          </button>
+
+          <!-- DELETE -->
+          <button 
+            class="btn btn-sm btn-danger ms-2"
+            onclick="deleteProduct(${p.id})">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+            </svg>
+
+          </button>
+
+        </td>
+      </tr>
+    `;
+  });
+
+  if (typeof renderLowStockAlerts === "function") renderLowStockAlerts(products);
+  if (typeof updateInventoryBalanceUI === "function") updateInventoryBalanceUI();
+}
+
+// Zaxirani HIsoblash
+function getStockUI(product) {
+  const initial = Number(product.initialStock) || 0;
+  const current = Number(product.stock) || 0;
+
+  const percent = initial > 0
+    ? Math.min(100, Math.round((current / initial) * 100))
+    : 0;
+
+  if (current <= 0) {
+    return {
+      percent: 0,
+      color: "danger"
+    };
+  }
+
+  if (percent <= 20) {
+    return {
+      percent,
+      color: "warning"
+    };
+  }
+
+  return {
+    percent,
+    color: "success"
+  };
+}
+
+/* ===============================================
+   MAHSULOT BOSHQARUVI
+=============================================== */
+const productForm = document.getElementById("productForm");
+const productName = document.getElementById("productName");
+const productImage = document.getElementById("productImage");
+const productPrice = document.getElementById("productPrice");
+const productCurrency = document.getElementById("productCurrency");
+const productStock = document.getElementById("productStock");
+const productUnit = document.getElementById("productUnit");
+const openProductModal = document.getElementById("openProductModal");
+
+function imageToBase64(file) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(file);
+  });
+}
+
+if (openProductModal) {
+  openProductModal.addEventListener("click", () => {
+    editingId = null;
+    productForm.reset();
+    renderCategories();
+    productUnit.value = "ta";
+    productStock.value = "";
+    $("#productModal").modal("show");
+  });
+}
+
+if (productForm) {
+  productForm.addEventListener("submit", async e => {
+    e.preventDefault();
+
+    const stockValue = Number(productStock.value);
+    const costPriceValue = Number(document.getElementById("productCostPrice").value);
+    const salePriceValue = Number(productPrice.value);
+    const categoryId = Number(productCategory.value);
+
+    if (!productName.value.trim()) {
+      alert("Mahsulot nomini kiriting");
+      return;
+    }
+
+    if (stockValue < 0 || costPriceValue < 0 || salePriceValue < 0) {
+      alert("Narx va miqdor manfiy bo'lishi mumkin emas");
+      return;
+    }
+
+    if (!categoryId) {
+      alert("Kategoriya tanlang yoki yangi kategoriya qo'shing");
+      return;
+    }
+
+    try {
+      if (editingId) {
+        // Update product using JSON PUT
+        const updateData = {
+          name: productName.value.trim(),
+          category_id: categoryId,
+          cost_price: parseFloat(costPriceValue),
+          sell_price: parseFloat(salePriceValue),
+          quantity: parseFloat(stockValue),
+          unit: productUnit.value === "ta" ? "dona" : productUnit.value
+        };
+
+        await window.crmApi.put(`/api/v1/products/${editingId}`, updateData);
+        showSaleAlert("Mahsulot yangilandi!", "success");
+        editingId = null;
+      } else {
+        // Create product using FormData POST
+        const formData = new FormData();
+        formData.append("name", productName.value.trim());
+        formData.append("category_id", categoryId);
+        formData.append("cost_price", parseFloat(costPriceValue));
+        formData.append("sell_price", parseFloat(salePriceValue));
+        formData.append("quantity", parseFloat(stockValue));
+        formData.append("unit", productUnit.value === "ta" ? "dona" : productUnit.value);
+
+        if (productImage.files[0]) {
+          formData.append("image", productImage.files[0]);
+        }
+
+        await window.crmApi.post("/api/v1/products/", formData, {
+          headers: {
+            "Content-Type": "multipart/form-data"
+          }
+        });
+        showSaleAlert("Mahsulot qo'shildi!", "success");
+      }
+
+      await apiLoadProducts();
+      $("#productModal").modal("hide");
+      productForm.reset();
+    } catch (error) {
+      console.error(error);
+      alert(getApiErrorMessage(error, "Mahsulotni saqlashda xatolik yuz berdi"));
+    }
+  });
+}
+
+function editProduct(id) {
+  const p = products.find(x => x.id === id);
+  if (!p) return;
+
+  editingId = id;
+  productName.value = p.name;
+  document.getElementById("productCostPrice").value = p.costPrice || 0;
+  productPrice.value = p.price;
+  productCurrency.value = p.currency;
+  productStock.value = p.stock;
+  productUnit.value = p.unit === "dona" ? "ta" : p.unit;
+
+  renderCategories(p.categoryId || p.category);
+  $("#productModal").modal("show");
+}
+
+async function deleteProduct(id) {
+  if (!confirm("O'chirishni xohlaysizmi?")) return;
+  try {
+    await window.crmApi.delete(`/api/v1/products/${id}`);
+    showSaleAlert("Mahsulot o'chirildi!", "success");
+    await apiLoadProducts();
+  } catch (error) {
+    console.error(error);
+    alert(getApiErrorMessage(error, "Mahsulotni o'chirishda xatolik yuz berdi"));
+  }
+}
+
+/* ===============================================
+   MAHSULOT QIDIRISH
+=============================================== */
+const productSearch = document.getElementById("productSearch");
+if (productSearch) {
+  productSearch.addEventListener("input", () => {
+    const v = productSearch.value.toLowerCase();
+    const filtered = products.filter(p =>
+      p.name.toLowerCase().includes(v) ||
+      p.category.toLowerCase().includes(v)
+    );
+    renderProducts(filtered);
+  });
+}
+
+// MAHSULOT HOLATINI HISOBLASH //
+function getStockStatus(product) {
+  if (product.stock <= 0) {
+    return {
+      text: "❌ Tugagan",
+      class: "status-danger"
+    };
+  }
+
+  const percentLeft = product.stock / product.initialStock;
+
+  if (percentLeft <= 0.2) {
+    return {
+      text: "⚠️ Kam qoldi",
+      class: "status-warning"
+    };
+  }
+
+  return {
+    text: "✅ Yetarli",
+    class: "status-success"
+  };
+}
+
+
+/* ===============================================
+   KATEGORIYA BOSHQARUVI
+=============================================== */
+const openCategoryModal = document.getElementById("openCategoryModal");
+const categoryList = document.getElementById("categoryList");
+const newCategory = document.getElementById("newCategory");
+const saveCategory = document.getElementById("saveCategory");
+const updateCategoryBtn = document.getElementById("updateCategory");
+const deleteCategoryBtn = document.getElementById("deleteCategory");
+
+let globalCategories = [];
+
+async function apiLoadProducts() {
+  try {
+    const response = await window.crmApi.get("/api/v1/products/");
+    products = (response.data || []).map(mapApiProduct);
+    saveProducts();
+    renderProducts();
+    renderSaleProducts();
+    console.log("✅ Products loaded from API:", products.length);
+  } catch (error) {
+    console.error("❌ Error loading products from API:", error);
+    showSaleAlert(getApiErrorMessage(error, "Mahsulotlarni yuklashda xatolik yuz berdi"), "error");
+  }
+}
+
+async function apiLoadCategories() {
+  try {
+    const response = await window.crmApi.get("/api/v1/products/categories");
+    globalCategories = response.data;
+    categories = globalCategories.map(c => c.name);
+    saveCategories();
+    renderCategories();
+    renderCategoryList();
+    console.log("✅ Categories loaded from API:", globalCategories.length);
+  } catch (error) {
+    console.error("❌ Error loading categories from API:", error);
+  }
+}
+
+function renderCategoryList() {
+  if (!categoryList) return;
+
+  categoryList.innerHTML = globalCategories
+    .map(c => `<option value="${c.id}">${c.name}</option>`)
+    .join("");
+
+  if (globalCategories.length) {
+    categoryList.value = globalCategories[0].id;
+    newCategory.value = globalCategories[0].name;
+  }
+}
+
+if (openCategoryModal) {
+  openCategoryModal.addEventListener("click", () => {
+    newCategory.value = "";
+    renderCategoryList();
+    $("#categoryModal").modal("show");
+  });
+}
+
+if (categoryList) {
+  categoryList.addEventListener("change", () => {
+    const found = globalCategories.find(c => c.id == categoryList.value);
+    if (found) {
+      newCategory.value = found.name;
+    }
+  });
+}
+
+if (saveCategory) {
+  saveCategory.addEventListener("click", async () => {
+    const value = newCategory.value.trim();
+    if (!value) return alert("Kategoriya nomini kiriting");
+    if (categories.includes(value)) return alert("Bu kategoriya mavjud");
+
+    try {
+      await window.crmApi.post("/api/v1/products/categories", {
+        name: value
+      });
+      showSaleAlert("Kategoriya qo'shildi!", "success");
+      await apiLoadCategories();
+      newCategory.value = "";
+      $("#categoryModal").modal("hide");
+    } catch (error) {
+      console.error(error);
+      alert("Kategoriya qo'shishda xatolik yuz berdi");
+    }
+  });
+}
+
+if (updateCategoryBtn) {
+  updateCategoryBtn.addEventListener("click", () => {
+    alert("Kategoriyani to'g'ridan-to'g'ri tahrirlab bo'lmaydi. Iltimos, yangisini yarating va eskisini o'chiring.");
+  });
+}
+
+if (deleteCategoryBtn) {
+  deleteCategoryBtn.addEventListener("click", async () => {
+    const catId = categoryList.value;
+    if (!catId) return;
+
+    if (!confirm("Kategoriyani o'chirmoqchimisiz?")) return;
+
+    try {
+      await window.crmApi.delete(`/api/v1/products/categories/${catId}`);
+      showSaleAlert("Kategoriya o'chirildi!", "success");
+      await apiLoadCategories();
+      newCategory.value = "";
+      $("#categoryModal").modal("hide");
+    } catch (error) {
+      console.error(error);
+      alert("Kategoriyani o'chirishda xatolik yuz berdi. (Unga bog'liq mahsulotlar mavjud bo'lishi mumkin)");
+    }
+  });
+}
+
+/* ===============================================
+   SOTUV
+=============================================== */
+// //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+const saleProduct = document.getElementById("saleProduct");
+const saleQty = document.getElementById("saleQty");
+const salePrice = document.getElementById("salePrice");
+const saleQtyLabel = document.getElementById("saleQtyLabel");
+const salesTable = document.getElementById("salesTable");
+const totalSum = document.getElementById("totalSum");
+const saleSearch = document.getElementById("saleSearch");
+const saleAlert = document.getElementById("saleAlert");
+
+// Session ID
+let currentSaleSessionId = localStorage.getItem("currentSaleSessionId");
+if (!currentSaleSessionId) {
+  currentSaleSessionId = String(Date.now());
+  localStorage.setItem("currentSaleSessionId", currentSaleSessionId);
+}
+
+// Bildirishnoma ko'rsatish funksiyasi
+function showSaleAlert(message, type = "success") {
+  if (!saleAlert) return;
+
+  saleAlert.className = `sale-alert ${type}`;
+  saleAlert.textContent = message;
+  saleAlert.classList.remove("hidden");
+
+  setTimeout(() => {
+    saleAlert.classList.add("hidden");
+  }, 3000);
+}
+
+function renderSaleProducts(list = products) {
+  if (!saleProduct) return;
+
+  saleProduct.innerHTML = "";
+  list.forEach(p => {
+    saleProduct.innerHTML += `
+      <option value="${p.id}">
+        ${p.name} (${p.stock} ${p.unit})
+      </option>
+    `;
+  });
+
+  if (list.length) {
+    saleProduct.value = list[0].id;
+    updateSaleFields();
+  }
+}
+
+function updateSaleFields() {
+  const p = products.find(x => x.id == saleProduct.value);
+  if (!p) return;
+
+  saleQtyLabel.innerText = `Miqdor (${p.unit})`;
+
+  if (p.unit === "kg") {
+    saleQty.step = "0.01";
+    saleQty.min = "0.01";
+    saleQty.placeholder = "0.5 yoki 1.3";
+  } else {
+    saleQty.step = "1";
+    saleQty.min = "1";
+    saleQty.placeholder = "1, 2, 3...";
+  }
+
+  saleQty.value = "";
+  salePrice.value = `${p.price.toLocaleString()} ${p.currency} / ${p.unit}`;
+}
+
+if (saleProduct) {
+  saleProduct.addEventListener("change", updateSaleFields);
+}
+
+if (saleSearch) {
+  saleSearch.addEventListener("input", () => {
+    const value = saleSearch.value.toLowerCase();
+    const filtered = products.filter(p =>
+      p.name.toLowerCase().includes(value)
+    );
+    renderSaleProducts(filtered);
+  });
+}
+
+/* ===============================================
+   TO'LOV TURI
+=============================================== */
+async function apiLoadSales() {
+  try {
+    const response = await window.crmApi.get("/api/v1/sales/");
+    const rawSales = response.data;
+
+    sales = [];
+    rawSales.forEach(sale => {
+      if (sale.items && Array.isArray(sale.items)) {
+        sale.items.forEach(item => {
+          sales.push(mapApiSale(sale, item));
+        });
+      }
+    });
+    saveSales();
+
+    renderSales();
+    if (typeof renderTransactions === 'function') renderTransactions();
+    if (typeof updateDailySalesCounter === 'function') updateDailySalesCounter();
+    if (typeof updateDailySalesPageCounter === 'function') updateDailySalesPageCounter();
+    if (typeof updateTotalTransactions === 'function') updateTotalTransactions();
+    if (typeof updateMonthlyRevenueUI === 'function') updateMonthlyRevenueUI();
+    if (typeof updateProfitUI === 'function') updateProfitUI();
+    if (typeof updateCharts === 'function') updateCharts();
+
+    console.log("✅ Sales loaded from API:", sales.length);
+  } catch (error) {
+    console.error("❌ Error loading sales from API:", error);
+  }
+}
+
+async function handleSale(paymentType) {
+  const product = products.find(p => p.id == saleProduct.value);
+  if (!product) {
+    showSaleAlert("❌ Mahsulot tanlanmagan!", "error");
+    return;
+  }
+
+  const qty = parseFloat(saleQty.value);
+  if (isNaN(qty) || qty <= 0) {
+    showSaleAlert("❌ Miqdorni to'g'ri kiriting!", "error");
+    saleQty.focus();
+    return;
+  }
+
+  if (qty > product.stock) {
+    showSaleAlert(`❌ Yetarli mahsulot yo'q! (Mavjud: ${product.stock} ${product.unit})`, "error");
+    saleQty.value = "";
+    saleQty.focus();
+    return;
+  }
+
+  try {
+    await window.crmApi.post("/api/v1/sales/", {
+      items: [
+        {
+          product_id: parseInt(product.id),
+          quantity: parseFloat(qty)
+        }
+      ],
+      payment_type: paymentType,
+      notes: currentSaleSessionId.toString()
+    });
+
+    showSaleAlert(`✅ ${product.name} sotildi!`, "success");
+    saleQty.value = "";
+    saleQty.focus();
+
+    // Reload products and sales from API
+    await apiLoadProducts();
+    await apiLoadSales();
+    
+    // Update stats
+    if (typeof DashboardStatisticsManager !== 'undefined') {
+      DashboardStatisticsManager.init();
+    }
+  } catch (error) {
+    console.error(error);
+    showSaleAlert("❌ Sotuv amalga oshirilmadi!", "error");
+  }
+}
+
+const addSaleCash = document.getElementById("addSaleCash");
+if (addSaleCash) {
+  addSaleCash.addEventListener("click", () => {
+    handleSale("cash");
+  });
+}
+
+const addSaleCard = document.getElementById("addSaleCard");
+if (addSaleCard) {
+  addSaleCard.addEventListener("click", () => {
+    handleSale("card");
+  });
+}
+
+function renderSales() {
+  if (!salesTable || !totalSum) return;
+
+  const today = getToday();
+
+  salesTable.innerHTML = "";
+  let sum = 0;
+
+  const todaySales = sales.filter(s =>
+    getDateKey(s.date) === today &&
+    s.status === "sold" &&
+    s.sessionId == currentSaleSessionId
+  );
+
+  if (todaySales.length === 0) {
+    salesTable.innerHTML = `
+      <tr>
+        <td colspan="6" class="text-center text-muted py-3">
+          Bugun hali sotuv bo'lmadi
+        </td>
+      </tr>
+    `;
+    totalSum.innerHTML = `0 <span>UZS</span>`;
+    return;
+  }
+
+  todaySales.reverse().forEach(s => {
+    sum += Number(s.total);
+
+    const time = new Date(s.date).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+
+    salesTable.innerHTML += `
+      <tr>
+        <td>${s.name}</td>
+        <td>${s.qty} ${s.unit}</td>
+        <td>${s.price.toLocaleString()} ${s.currency}</td>
+        <td>${s.total.toLocaleString()} ${s.currency}</td>
+        <td>${time}</td>
+        <td>
+          <button class="btn btn-sm btn-danger" onclick="cancelSale(${s.id})" title="Bekor qilish">
+            ✖
+          </button>
+        </td>
+      </tr>
+    `;
+  });
+
+  totalSum.innerHTML = `${sum.toLocaleString()} <span>UZS</span>`;
+}
+
+function startNewSale() {
+  if (!confirm(
+    "Yangi sotuvni boshlaysizmi?\n\n" +
+    "Oldingi sotuvlar saqlanadi, lekin yangi hisob ochiladi."
+  )) return;
+
+  currentSaleSessionId = Date.now();
+  localStorage.setItem("currentSaleSessionId", currentSaleSessionId);
+
+  if (salesTable) {
+    salesTable.innerHTML = `
+      <tr>
+        <td colspan="6" class="text-center text-muted py-3">
+          Yangi sotuv uchun tayyor
+        </td>
+      </tr>
+    `;
+  }
+
+  if (totalSum) {
+    totalSum.innerHTML = `0 <span>UZS</span>`;
+  }
+
+  if (saleQty) saleQty.value = "";
+  if (saleProduct) renderSaleProducts();
+
+  showSaleAlert("🆕 Yangi sotuv boshlandi!", "success");
+}
+
+async function cancelSale(id) {
+  if (!confirm("Bu sotuvni bekor qilmoqchimisiz?\nMahsulot stokga qaytariladi.")) return;
+
+  try {
+    await window.crmApi.post(`/api/v1/sales/${id}/return`);
+    showSaleAlert("✅ Sotuv bekor qilindi!", "success");
+    await apiLoadProducts();
+    await apiLoadSales();
+    
+    if (typeof DashboardStatisticsManager !== 'undefined') {
+      DashboardStatisticsManager.init();
+    }
+  } catch (error) {
+    console.error(error);
+    alert("Sotuvni bekor qilishda xatolik yuz berdi");
+  }
+}
+
+async function deleteSale(id) {
+  if (!confirm("Bu sotuvni butunlay o'chirmoqchimisiz?\nMahsulot stokga qaytariladi.")) return;
+
+  try {
+    await window.crmApi.post(`/api/v1/sales/${id}/return`);
+    showSaleAlert("✅ Sotuv bekor qilindi!", "success");
+    await apiLoadProducts();
+    await apiLoadSales();
+    
+    if (typeof DashboardStatisticsManager !== 'undefined') {
+      DashboardStatisticsManager.init();
+    }
+  } catch (error) {
+    console.error(error);
+    alert("Sotuvni o'chirishda xatolik yuz berdi");
+  }
+}
+// //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+/* ===============================================
+   FOYDA HISOBLASH (Professional - Oylik real foyda)
+=============================================== */
+function calculateMonthlyProfit(date = getToday()) {
+  const [year, month] = date.split('-');
+  let totalProfit = 0;
+
+  sales.forEach(sale => {
+    if (sale.status === "sold") {
+      const [sYear, sMonth] = getDateKey(sale.date).split('-');
+
+      if (sYear === year && sMonth === month) {
+        const product = products.find(p => p.id === sale.productId);
+
+        if (product && product.costPrice && product.price) {
+          const profitPerUnit = product.price - product.costPrice;
+          const totalProfitForSale = profitPerUnit * sale.qty;
+
+          totalProfit += totalProfitForSale;
+        }
+      }
+    }
+  });
+
+  return Math.round(totalProfit);
+}
+
+function updateProfitUI() {
+  const counterEl = document.querySelector('.counter[data-key="totalProfit"]');
+  if (!counterEl) return;
+
+  const currentProfit = calculateMonthlyProfit();
+  const lastShown = Number(counterEl.dataset.lastValue || 0);
+
+  if (currentProfit !== lastShown) {
+    let current = lastShown;
+    const step = Math.ceil(Math.abs(currentProfit - lastShown) / 60);
+
+    const interval = setInterval(() => {
+      if (currentProfit > lastShown) {
+        current += step;
+        if (current >= currentProfit) {
+          counterEl.innerHTML = `${currentProfit.toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+          clearInterval(interval);
+        } else {
+          counterEl.innerHTML = `${Math.floor(current).toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+        }
+      } else {
+        current -= step;
+        if (current <= currentProfit) {
+          counterEl.innerHTML = `${currentProfit.toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+          clearInterval(interval);
+        } else {
+          counterEl.innerHTML = `${Math.floor(current).toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+        }
+      }
+    }, 20);
+
+    counterEl.dataset.lastValue = currentProfit;
+  } else {
+    counterEl.innerHTML = `${currentProfit.toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+  }
+}
+
+function calculateInventoryBalance() {
+  return products.reduce((sum, product) => {
+    const stock = Number(product.stock) || 0;
+    const unitCost = Number(product.costPrice || product.price) || 0;
+    return sum + stock * unitCost;
+  }, 0);
+}
+
+function updateInventoryBalanceUI() {
+  const counterEl = document.querySelector('.counter[data-key="inventoryBalance"]');
+  if (!counterEl) return;
+
+  const balance = Math.round(calculateInventoryBalance());
+  counterEl.dataset.lastValue = balance;
+  counterEl.innerHTML = `${balance.toLocaleString()} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">UZS</small>`;
+}
+
+function showNotification(message, type = "info") {
+  let notification = document.getElementById("notification");
+
+  if (!notification) {
+    notification = document.createElement("div");
+    notification.id = "notification";
+    notification.style.cssText = `
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      padding: 15px 20px;
+      border-radius: 8px;
+      color: white;
+      font-weight: 500;
+      z-index: 9999;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      animation: slideIn 0.3s ease;
+    `;
+    document.body.appendChild(notification);
+  }
+
+  const colors = {
+    success: "#22c55e",
+    error: "#ef4444",
+    warning: "#f59e0b",
+    info: "#3b82f6"
+  };
+
+  notification.style.background = colors[type] || colors.info;
+  notification.innerText = message;
+  notification.style.display = "block";
+
+  setTimeout(() => {
+    notification.style.animation = "slideOut 0.3s ease";
+    setTimeout(() => {
+      notification.style.display = "none";
+    }, 300);
+  }, 3000);
+}
+
+/* ===============================================
+   TRANSACTIONS TABLE (Filter bilan)
+=============================================== */
+/* ===============================================
+   ✅ TRANSACTIONS TABLE (Minimalistik & Professional)
+=============================================== */
+function renderTransactions() {
+  const tbody = document.getElementById("transactionsTableBody");
+  if (!tbody) return;
+
+  // ================================
+  // ✅ 1 OYDAN ESKI SAVDOLARNI TOZALASH
+  // ================================
+  const now = new Date();
+  const oneMonthAgo = new Date();
+  oneMonthAgo.setDate(now.getDate() - 30);
+
+  const cleanedSales = sales.filter(s => toLocalDate(s.date) >= oneMonthAgo);
+  if (cleanedSales.length !== sales.length) {
+    sales = cleanedSales;
+    saveSales();
+  }
+
+  const today = getToday();
+  let filteredSales = [];
+
+  if (transactionFilter === "daily") {
+    filteredSales = sales.filter(s => getDateKey(s.date) === today);
+  }
+  else if (transactionFilter === "weekly") {
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    filteredSales = sales.filter(s => toLocalDate(s.date) >= sevenDaysAgo);
+  }
+  else if (transactionFilter === "monthly") {
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    filteredSales = sales.filter(s => toLocalDate(s.date) >= thirtyDaysAgo);
+  }
+
+  if (transactionSearchQuery) {
+    filteredSales = filteredSales.filter(s =>
+      s.name.toLowerCase().includes(transactionSearchQuery)
+    );
+  }
+
+  tbody.innerHTML = "";
+
+  const reversedSales = filteredSales.slice().reverse();
+
+  if (reversedSales.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" class="empty-state">
+          <div class="empty-icon">📦</div>
+          <div class="empty-title">Tranzaksiya topilmadi</div>
+          <div class="empty-subtitle">Tanlangan filtr bo'yicha ma'lumot mavjud emas</div>
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  reversedSales.forEach((s, index) => {
+    const saleDate = toLocalDate(s.date);
+
+    const formattedDate = saleDate.toLocaleDateString('en-GB');
+    const formattedTime = saleDate.toLocaleTimeString('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+
+    const paymentBadge = s.paymentType === "card"
+      ? `<span class="payment-badge payment-card"><i class="bi bi-credit-card"></i> Karta</span>`
+      : `<span class="payment-badge payment-cash"><i class="bi bi-cash"></i> Naqd</span>`;
+
+    const animationDelay = `style="animation-delay: ${index * 0.05}s"`;
+
+    // ✅ HAR BIR TD GA data-label ATTRIBUTINI TO'G'RIDAN-TO'G'RI QO'SHAMIZ
+    tbody.innerHTML += `
+      <tr class="transaction-row" ${animationDelay}>
+        <td data-label="Mahsulot">
+          <div class="product-info">
+            <div class="product-name">${s.name}</div>
+            <div class="product-category">${s.category}</div>
+          </div>
+        </td>
+        <td data-label="Miqdor">
+          <div class="quantity-info">
+            <span class="qty-value">${s.qty}</span>
+            <span class="qty-unit">${s.unit}</span>
+          </div>
+        </td>
+        <td data-label="Narx">
+          <div class="price-info">
+            ${s.price.toLocaleString()}
+            <span class="currency">${s.currency}</span>
+          </div>
+        </td>
+        <td data-label="Sana">
+          <div class="datetime-info">
+            <div class="date-text">${formattedDate}</div>
+            <div class="time-text">${formattedTime}</div>
+          </div>
+        </td>
+        <td data-label="To'lov">${paymentBadge}</td>
+        <td data-label="Holat">
+          <span class="status-badge status-sold">
+            <i class="bi bi-check-circle-fill"></i> Sotildi
+          </span>
+        </td>
+      </tr>
+    `;
+  });
+}
+
+
+const transactionSearchInput = document.getElementById("transactionSearch");
+
+if (transactionSearchInput) {
+  transactionSearchInput.addEventListener("input", (e) => {
+    transactionSearchQuery = e.target.value.trim().toLowerCase();
+    renderTransactions();
+  });
+}
+
+const transactionFilterSelect = document.getElementById("transactionFilter");
+if (transactionFilterSelect) {
+  transactionFilterSelect.addEventListener("change", (e) => {
+    transactionFilter = e.target.value;
+    renderTransactions();
+  });
+}
+// Exel eksport funksiyasi
+function exportTransactionsExcel() {
+  if (typeof XLSX === "undefined") {
+    alert("Excel eksport kutubxonasi yuklanmadi. Sahifani yangilab qayta urinib ko'ring.");
+    return;
+  }
+
+  const today = getToday();
+  let filteredSales = [];
+  let fileName = "";
+
+  if (transactionFilter === "daily") {
+    filteredSales = sales.filter(s => getDateKey(s.date) === today);
+    fileName = `Kunlik_Savdo_${today}.xlsx`;
+  }
+  else if (transactionFilter === "weekly") {
+    const d = new Date();
+    d.setDate(d.getDate() - 7);
+    filteredSales = sales.filter(s => toLocalDate(s.date) >= d);
+    fileName = `Haftalik_Savdo_${today}.xlsx`;
+  }
+  else if (transactionFilter === "monthly") {
+    const [y, m] = today.split("-");
+    filteredSales = sales.filter(s => {
+      const [sy, sm] = getDateKey(s.date).split("-");
+      return sy === y && sm === m;
+    });
+    fileName = `Oylik_Savdo_${y}-${m}.xlsx`;
+  }
+
+  if (!filteredSales.length) {
+    alert("Eksport qilish uchun ma'lumot yo‘q!");
+    return;
+  }
+
+  const rows = filteredSales.map(s => {
+    const d = toLocalDate(s.date);
+    return {
+      Mahsulot: s.name,
+      Miqdor: s.qty,
+      Birlik: s.unit,
+      Narx: s.price,
+      Valyuta: s.currency,
+      Jami: s.total,
+      "To‘lov turi": s.paymentType === "card" ? "Karta" : "Naqd",
+      Sana: d.toLocaleDateString('en-GB').replace(/\//g, '.'),
+      Vaqt: d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+      Status: s.status === "sold" ? "Sotildi" : "Qaytarildi"
+    };
+  });
+
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Savdolar");
+
+  XLSX.writeFile(workbook, fileName);
+}
+
+function calculateTotalRevenue() {
+  return sales
+    .filter(s => s.status === "sold")
+    .reduce((sum, s) => sum + Number(s.total || 0), 0);
+}
+
+function updateTotalTransactions() {
+  const el = document.getElementById("totalTransactionsCounter");
+  if (!el) return;
+
+  const today = getToday();
+  const todayTransactions = sales.filter(s =>
+    s.status === "sold" && getDateKey(s.date) === today
+  ).length;
+
+  const lastShown = Number(el.dataset.lastValue || 0);
+
+  if (todayTransactions !== lastShown) {
+    animateCounter(el, lastShown, todayTransactions);
+    el.dataset.lastValue = todayTransactions;
+
+    setTimeout(() => {
+      el.innerHTML = `${todayTransactions} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">ta</small>`;
+    }, 1200);
+  } else {
+    el.innerHTML = `${todayTransactions} <small style="font-size:0.55em;color:#94a3b8;font-weight:400;margin-left:4px">ta</small>`;
+  }
+}
+
+function updateTotalRevenueUI() {
+  const counterEl = document.querySelector('.counter[data-key="totalRevenue"]');
+  if (counterEl) {
+    const totalRevenue = calculateTotalRevenue();
+    const lastValue = Number(counterEl.dataset.lastValue || 0);
+
+    if (totalRevenue !== lastValue) {
+      animateCounter(counterEl, lastValue, totalRevenue);
+      counterEl.dataset.lastValue = totalRevenue;
+    } else {
+      counterEl.innerText = totalRevenue.toLocaleString();
+    }
+  }
+}
+
+document.querySelectorAll(".counter").forEach(counter => {
+  const target = Number(counter.dataset.count);
+  animateCounter(counter, 0, target);
+});
+
+/* ===============================================
+   ✅ CHARTS (REAL DATA + AUTO UPDATE)
+=============================================== */
+function updateCharts() {
+  if (typeof Chart === "undefined") {
+    return;
+  }
+
+  const weeklyData = calculateWeeklyRevenue();
+  const dailySales = calculateTodayRevenue();
+
+  const weekDays = [];
+  const today = new Date();
+  const dayNames = ["Yak", "Dush", "Sesh", "Char", "Pay", "Juma", "Shan"];
+
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date(today);
+    date.setDate(date.getDate() - i);
+    weekDays.push(dayNames[date.getDay()]);
+  }
+
+  const weeklyChart = document.getElementById("weeklyChart");
+  if (weeklyChart) {
+    if (chartInstances.weekly) {
+      chartInstances.weekly.destroy();
+    }
+
+    chartInstances.weekly = new Chart(weeklyChart, {
+      type: "line",
+      data: {
+        labels: weekDays,
+        datasets: [{
+          label: "Daromad (UZS)",
+          data: weeklyData,
+          borderColor: "#06b6d4",
+          backgroundColor: "rgba(6,182,212,0.15)",
+          fill: true,
+          tension: 0.4,
+          pointRadius: 5,
+          pointBackgroundColor: "#06b6d4",
+          pointBorderColor: "#fff",
+          pointBorderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        animation: {
+          duration: 750,
+          easing: 'easeInOutQuart'
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function (context) {
+                return context.parsed.y.toLocaleString() + " UZS";
+              }
+            }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: function (value) {
+                return value.toLocaleString();
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  const dailyChart = document.getElementById("dailyChart");
+  if (dailyChart) {
+    if (chartInstances.daily) {
+      chartInstances.daily.destroy();
+    }
+
+    chartInstances.daily = new Chart(dailyChart, {
+      type: "bar",
+      data: {
+        labels: ["Bugun"],
+        datasets: [{
+          data: [dailySales],
+          backgroundColor: "#22c55e",
+          borderRadius: 8
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        animation: {
+          duration: 750,
+          easing: 'easeInOutQuart'
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function (context) {
+                return context.parsed.y.toLocaleString() + " UZS";
+              }
+            }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: function (value) {
+                return value.toLocaleString();
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+}
+
+function calculateProfitPreview() {
+  const cost = Number(document.getElementById("productCostPrice").value) || 0;
+  const price = Number(document.getElementById("productPrice").value) || 0;
+  const profit = price - cost;
+
+  const preview = document.getElementById("profitPreview");
+  if (!preview) return;
+
+  if (profit > 0) {
+    preview.innerHTML = `<span style="color:#22c55e;font-weight:600">+${profit.toLocaleString()} UZS</span>`;
+  } else if (profit < 0) {
+    preview.innerHTML = `<span style="color:#ef4444;font-weight:600">${profit.toLocaleString()} UZS (Zarar!)</span>`;
+  } else {
+    preview.innerHTML = `<span style="color:#94a3b8">0 UZS</span>`;
+  }
+}
+
+/* ===============================================
+   ✅ QARZDORLAR BOSHQARUVI (SMS TIZIMI BILAN)
+=============================================== */
+function getDaysOverdue(returnDate) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const dueDate = toLocalDate(returnDate);
+  dueDate.setHours(0, 0, 0, 0);
+  return Math.ceil((today - dueDate) / (1000 * 60 * 60 * 24));
+}
+
+function getStatus(returnDate) {
+  const days = getDaysOverdue(returnDate);
+  if (days > 0) return { class: 'overdue', text: 'Muddati o\'tgan', days };
+  if (days >= -7) return { class: 'upcoming', text: 'Yaqinlashmoqda', days: Math.abs(days) };
+  return { class: 'normal', text: 'Oddiy', days: Math.abs(days) };
+}
+
+function formatDate(dateString) {
+  const date = toLocalDate(dateString);
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${day}.${month}.${year}`;
+}
+
+function normalizeDebtPhone(value) {
+  let phone = String(value || "").replace(/[^\d+]/g, "");
+
+  if (phone.startsWith("998")) {
+    phone = "+" + phone;
+  }
+
+  if (/^\d{9}$/.test(phone)) {
+    phone = "+998" + phone;
+  }
+
+  if (phone.startsWith("+998") && phone.length > 13) {
+    phone = phone.slice(0, 13);
+  }
+
+  return phone;
+}
+
+async function apiLoadDebtors() {
+  try {
+    const response = await window.crmApi.get("/api/v1/debtors/");
+    debtors = (response.data || []).map(mapApiDebtor).filter(d => d.isActive && d.amount > 0);
+    saveDebtors();
+    renderDebtors();
+    updateStatistics();
+    updateTotalDebtCounter();
+    console.log("✅ Debtors loaded from API:", debtors.length);
+  } catch (error) {
+    console.error("❌ Error loading debtors from API:", error);
+    showNotification(getApiErrorMessage(error, "Qarzdorlarni yuklashda xatolik yuz berdi"), "error");
+  }
+}
+
+function openModal() {
+  document.getElementById('debtorModal').classList.add('show');
+  document.getElementById('debtorForm').reset();
+  document.getElementById('debtDate').value = getToday();
+}
+
+function closeModal() {
+  document.getElementById('debtorModal').classList.remove('show');
+}
+
+function openAdjustModal(id, type) {
+  const debtor = debtors.find(d => d.id === id);
+  if (!debtor) return;
+
+  document.getElementById('adjustDebtorId').value = id;
+  document.getElementById('adjustType').value = type;
+  document.getElementById('adjustDebtorName').value = debtor.name;
+  document.getElementById('adjustCurrentDebt').value = `${debtor.amount.toLocaleString()} so'm`;
+  document.getElementById('adjustAmount').value = '';
+
+  if (type === 'add') {
+    document.getElementById('adjustModalTitle').textContent = 'Qarz qo\'shish';
+    document.getElementById('adjustAmountLabel').textContent = 'Qo\'shiladigan summa (so\'m)';
+    document.getElementById('adjustSubmitBtn').innerHTML = '<i class="bi bi-plus-circle"></i> Qarz qo\'shish';
+  } else {
+    document.getElementById('adjustModalTitle').textContent = 'Qarzni kamaytirish';
+    document.getElementById('adjustAmountLabel').textContent = 'To\'lanadigan summa (so\'m)';
+    document.getElementById('adjustSubmitBtn').innerHTML = '<i class="bi bi-dash-circle"></i> Qarzni kamaytirish';
+  }
+
+  document.getElementById('adjustDebtModal').classList.add('show');
+}
+
+function closeAdjustModal() {
+  document.getElementById('adjustDebtModal').classList.remove('show');
+}
+
+async function handleAdjustDebt(event) {
+  event.preventDefault();
+
+  const id = parseInt(document.getElementById('adjustDebtorId').value);
+  const type = document.getElementById('adjustType').value;
+  const amount = parseFloat(document.getElementById('adjustAmount').value);
+
+  const debtor = debtors.find(d => d.id === id);
+  if (!debtor) return;
+
+  if (isNaN(amount) || amount <= 0) {
+    alert("Summani to'g'ri kiriting!");
+    return;
+  }
+
+  try {
+    if (type === 'add') {
+      await window.crmApi.post("/api/v1/debtors/", {
+        full_name: debtor.name,
+        phone: debtor.phone,
+        debt_amount: amount,
+        debt_date: new Date().toISOString(),
+        due_date: toApiDateTime(debtor.returnDate),
+        notes: "Qo'shimcha qarz"
+      });
+      showSuccessMessage(`${debtor.name}ga ${amount.toLocaleString()} so'm qarz qo'shildi!`);
+    } else {
+      if (amount > debtor.amount) {
+        alert('To\'lanadigan summa qarzdan katta bo\'lishi mumkin emas!');
+        return;
+      }
+
+      await window.crmApi.post(`/api/v1/debtors/${id}/pay`, { amount });
+
+      paidDebtors.push({
+        debtorId: id,
+        debtorName: debtor.name,
+        amount: amount,
+        date: getCurrentLocalDateTime(),
+        previousDebt: debtor.amount
+      });
+
+      showSuccessMessage(`${amount.toLocaleString()} so'm to'lov qabul qilindi!`);
+    }
+
+    closeAdjustModal();
+    await apiLoadDebtors();
+  } catch (error) {
+    console.error(error);
+    alert(getApiErrorMessage(error, "Qarzni o'zgartirishda xatolik yuz berdi"));
+  }
+}
+
+async function handleSubmit(event) {
+  event.preventDefault();
+
+  // ✅ DUPLICATE CHECK - Qarzdor allaqachon mavjudmi?
+  const phone = normalizeDebtPhone(document.getElementById('debtorPhone').value);
+  const existingDebtor = debtors.find(d => d.phone === phone);
+
+  if (existingDebtor) {
+    alert(`❌ Bu telefon raqami allaqachon mavjud!\n\nQarzdor: ${existingDebtor.name}\nQarz: ${existingDebtor.amount.toLocaleString()} so'm`);
+    return;
+  }
+
+  const newDebtor = {
+    name: document.getElementById('debtorName').value.trim(),
+    phone: phone,
+    amount: parseFloat(document.getElementById('debtAmount').value),
+    debtDate: document.getElementById('debtDate').value,
+    returnDate: document.getElementById('returnDate').value,
+    notes: document.getElementById('debtNotes').value.trim() || ''
+  };
+
+  if (!newDebtor.name || !newDebtor.phone || !/^\+998\d{9}$/.test(newDebtor.phone)) {
+    alert("Qarzdor ismi va telefon raqamini to'g'ri kiriting!");
+    return;
+  }
+
+  if (isNaN(newDebtor.amount) || newDebtor.amount <= 0) {
+    alert("Qarz summasini to'g'ri kiriting!");
+    return;
+  }
+
+  try {
+    await window.crmApi.post("/api/v1/debtors/", {
+      full_name: newDebtor.name,
+      phone: newDebtor.phone,
+      debt_amount: newDebtor.amount,
+      debt_date: toApiDateTime(newDebtor.debtDate),
+      due_date: toApiDateTime(newDebtor.returnDate),
+      notes: newDebtor.notes
+    });
+
+    closeModal();
+    showSuccessMessage(`✅ ${newDebtor.name} muvaffaqiyatli qo'shildi!`);
+    await apiLoadDebtors();
+  } catch (error) {
+    console.error(error);
+    alert(getApiErrorMessage(error, "Qarzdorni qo'shishda xatolik yuz berdi"));
+  }
+}
+
+function contactDebtor(id) {
+  const debtor = debtors.find(d => d.id === id);
+  if (debtor) window.open(`tel:${debtor.phone}`);
+}
+
+async function deleteDebtor(id) {
+  const debtor = debtors.find(d => d.id === id);
+  if (debtor && confirm(`${debtor.name}ni o'chirish?`)) {
+    try {
+      await window.crmApi.delete(`/api/v1/debtors/${id}`);
+      await apiLoadDebtors();
+      showSuccessMessage('O\'chirildi!');
+    } catch (error) {
+      console.error(error);
+      alert(getApiErrorMessage(error, "Qarzdorni o'chirishda xatolik yuz berdi"));
+    }
+  }
+}
+
+/* ===============================================
+   ✅ SMS YUBORISH TIZIMI (PROFESSIONAL)
+=============================================== */
+function openSmsModal(id) {
+  const debtor = debtors.find(d => d.id === id);
+  if (!debtor) return;
+
+  currentSmsDebtorId = id;
+  const daysLeft = -getDaysOverdue(debtor.returnDate);
+
+  let smsMessage = `Hurmatli ${debtor.name}!\n\n`;
+
+  if (daysLeft === 1) {
+    smsMessage += `⚠️ ESLATMA: Ertaga to'lov muddati!\n\n`;
+  } else if (daysLeft < 0) {
+    smsMessage += `🚨 MUHIM: To'lov muddati ${Math.abs(daysLeft)} kun oldin o'tgan!\n\n`;
+  } else if (daysLeft === 0) {
+    smsMessage += `🔴 DIQQAT: Bugun to'lov muddati!\n\n`;
+  }
+
+  smsMessage += `Qarzingiz: ${debtor.amount.toLocaleString()} so'm\n`;
+  smsMessage += `To'lov sanasi: ${formatDate(debtor.returnDate)}\n\n`;
+  smsMessage += `Iltimos, imkon qadar tezroq to'lovni amalga oshiring.\n\n`;
+  smsMessage += `Hurmat bilan,\nBoshqaruv jamoasi`;
+
+  document.getElementById('smsRecipient').value = debtor.name;
+  document.getElementById('smsPhone').value = debtor.phone;
+  document.getElementById('smsMessage').value = smsMessage;
+  document.getElementById('smsPreview').textContent = smsMessage;
+
+  document.getElementById('smsModal').classList.add('show');
+}
+
+function closeSmsModal() {
+  document.getElementById('smsModal').classList.remove('show');
+}
+
+async function sendSms(event) {
+  event.preventDefault();
+
+  const debtor = debtors.find(d => d.id === currentSmsDebtorId);
+  if (!debtor) return;
+
+  try {
+    await window.crmApi.get(`/api/v1/debtors/${debtor.id}/sms-reminder`);
+
+    const smsData = {
+      id: Date.now(),
+      debtorId: debtor.id,
+      debtorName: debtor.name,
+      phone: debtor.phone,
+      message: document.getElementById('smsMessage').value,
+      date: getCurrentLocalDateTime(),
+      type: 'manual',
+      status: 'sent'
+    };
+
+    smsHistory.push(smsData);
+    saveSmsHistory();
+
+    localStorage.setItem(`last_sms_${debtor.id}`, getToday());
+
+    renderSmsHistory();
+    renderDebtors();
+    closeSmsModal();
+    showSuccessMessage(`📱 SMS yuborildi: ${debtor.name}`);
+  } catch (error) {
+    console.error(error);
+    alert(getApiErrorMessage(error, "SMS yuborishda xatolik yuz berdi"));
+  }
+}
+
+function sendAutoSms(debtor) {
+  const smsMessage = `Hurmatli ${debtor.name}!\n\n` +
+    `⚠️ ESLATMA: Ertaga to'lov muddati!\n\n` +
+    `Qarzingiz: ${debtor.amount.toLocaleString()} so'm\n` +
+    `To'lov sanasi: ${formatDate(debtor.returnDate)}\n\n` +
+    `Iltimos, ertaga to'lovni amalga oshiring.\n\n` +
+    `Hurmat bilan,\nBoshqaruv jamoasi`;
+
+  const smsData = {
+    id: Date.now(),
+    debtorId: debtor.id,
+    debtorName: debtor.name,
+    phone: debtor.phone,
+    message: smsMessage,
+    date: getCurrentLocalDateTime(),
+    type: 'auto_reminder',
+    status: 'sent'
+  };
+
+  smsHistory.push(smsData);
+  saveSmsHistory();
+
+  localStorage.setItem(`last_auto_sms_${debtor.id}`, getToday());
+
+  console.log('═══════════════════════════════════');
+  console.log('📱 AVTOMATIK SMS YUBORILDI');
+  console.log('═══════════════════════════════════');
+  console.log('Qabul qiluvchi:', debtor.name);
+  console.log('Telefon:', debtor.phone);
+  console.log('Sana:', new Date().toLocaleString('uz-UZ'));
+  console.log('───────────────────────────────────');
+  console.log(smsMessage);
+  console.log('═══════════════════════════════════\n');
+
+  renderSmsHistory();
+  showSuccessMessage(`📱 ${debtor.name}ga avtomatik SMS yuborildi!`);
+}
+
+function sendOverdueSms(debtor, daysOverdue) {
+  const smsMessage = `Hurmatli ${debtor.name}!\n\n` +
+    `🚨 MUHIM: To'lov muddati ${daysOverdue} kun oldin o'tgan!\n\n` +
+    `Qarzingiz: ${debtor.amount.toLocaleString()} so'm\n` +
+    `To'lov sanasi edi: ${formatDate(debtor.returnDate)}\n\n` +
+    `Iltimos, imkon qadar tezroq to'lovni amalga oshiring.\n\n` +
+    `Savol bo'lsa bog'laning.\n\n` +
+    `Hurmat bilan,\nBoshqaruv jamoasi`;
+
+  const smsData = {
+    id: Date.now(),
+    debtorId: debtor.id,
+    debtorName: debtor.name,
+    phone: debtor.phone,
+    message: smsMessage,
+    date: getCurrentLocalDateTime(),
+    type: 'overdue_reminder',
+    status: 'sent',
+    daysOverdue: daysOverdue
+  };
+
+  smsHistory.push(smsData);
+  saveSmsHistory();
+
+  localStorage.setItem(`last_overdue_sms_${debtor.id}`, getToday());
+
+  console.log('═══════════════════════════════════');
+  console.log('🚨 KECHIKKAN ESLATMA SMS');
+  console.log('═══════════════════════════════════');
+  console.log('Qabul qiluvchi:', debtor.name);
+  console.log('Telefon:', debtor.phone);
+  console.log('Kechikish:', daysOverdue, 'kun');
+  console.log('Sana:', new Date().toLocaleString('uz-UZ'));
+  console.log('───────────────────────────────────');
+  console.log(smsMessage);
+  console.log('═══════════════════════════════════\n');
+
+  renderSmsHistory();
+  showSuccessMessage(`🚨 ${debtor.name}ga kechikish eslatmasi yuborildi!`);
+}
+
+function renderSmsHistory() {
+  const tbody = document.getElementById('smsHistoryTableBody');
+  if (!tbody) return;
+
+  if (smsHistory.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" style="text-align:center; padding:3rem;">
+          <div style="font-size:3.5rem; margin-bottom:1rem; opacity:0.5;">📱</div>
+          <div style="font-size:1.2rem; font-weight:600; color:#64748b; margin-bottom:0.5rem;">SMS tarixi bo'sh</div>
+          <div style="font-size:0.95rem; color:#94a3b8;">Birinchi SMS yuborilgandan keyin bu yerda ko'rinadi</div>
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  const sortedHistory = [...smsHistory].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  tbody.innerHTML = sortedHistory.map(sms => {
+    const date = toLocalDate(sms.date);
+    const formattedDate = date.toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short' });
+    const formattedTime = date.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' });
+
+    let typeIcon = '';
+    let typeText = '';
+    let typeBadgeClass = '';
+
+    if (sms.type === 'manual') {
+      typeIcon = '<i class="bi bi-person-fill"></i>';
+      typeText = 'Qo\'lda yuborilgan';
+      typeBadgeClass = 'badge-manual';
+    } else if (sms.type === 'auto_reminder') {
+      typeIcon = '<i class="bi bi-robot"></i>';
+      typeText = 'Avtomatik eslatma';
+      typeBadgeClass = 'badge-auto';
+    } else if (sms.type === 'overdue_reminder') {
+      typeIcon = '<i class="bi bi-exclamation-triangle-fill"></i>';
+      typeText = 'Muddati o\'tgan';
+      typeBadgeClass = 'badge-overdue';
+    }
+
+    // Debtor info
+    const debtor = debtors.find(d => d.id === sms.debtorId);
+    const debtorStatus = debtor ?
+      `<small style="color:#10b981; font-weight:600;">✓ Faol</small>` :
+      `<small style="color:#94a3b8;">✓ To'langan</small>`;
+
+    return `
+      <tr>
+        <td>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <strong style="font-size:1.05rem;">${sms.debtorName}</strong>
+            ${debtorStatus}
+          </div>
+        </td>
+        <td>
+          <a href="tel:${sms.phone}" style="color:#3b82f6; text-decoration:none; font-weight:500;">
+            <i class="bi bi-telephone"></i> ${sms.phone}
+          </a>
+        </td>
+        <td>
+          <span class="sms-type-badge ${typeBadgeClass}">
+            ${typeIcon}
+            <span>${typeText}</span>
+          </span>
+        </td>
+        <td>
+          <div style="display:flex; flex-direction:column; gap:2px;">
+            <strong style="font-size:0.95rem;">${formattedDate}</strong>
+            <span style="color:#64748b; font-size:0.85rem;">${formattedTime}</span>
+          </div>
+        </td>
+        <td>
+          <span class="sms-status-sent">
+            <i class="bi bi-check-circle-fill"></i>
+            Yuborildi
+          </span>
+        </td>
+        <td>
+          <button class="btn-view-sms" onclick="viewSmsDetails(${sms.id})" title="SMS matnini ko'rish">
+            <i class="bi bi-eye-fill"></i>
+            Ko'rish
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  updateSmsStatistics();
+}
+
+function viewSmsDetails(smsId) {
+  const sms = smsHistory.find(s => s.id === smsId);
+  if (!sms) return;
+
+  const date = toLocalDate(sms.date);
+  const formattedDate = date.toLocaleDateString('uz-UZ', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+
+  alert(
+    `📱 SMS Tafsilotlari\n\n` +
+    `Qabul qiluvchi: ${sms.debtorName}\n` +
+    `Telefon: ${sms.phone}\n` +
+    `Sana: ${formattedDate}\n` +
+    `Turi: ${sms.type === 'manual' ? 'Qo\'lda' : 'Avtomatik'}\n\n` +
+    `Xabar:\n${sms.message}`
+  );
+}
+
+function updateSmsStatistics() {
+  const today = getToday();
+
+  const todaySms = smsHistory.filter(sms =>
+    getDateKey(sms.date) === today
+  ).length;
+
+  const autoSms = smsHistory.filter(sms =>
+    sms.type === 'auto_reminder' || sms.type === 'overdue_reminder'
+  ).length;
+
+  const manualSms = smsHistory.filter(sms =>
+    sms.type === 'manual'
+  ).length;
+
+  const todayCountEl = document.getElementById('todaySmsCount');
+  const autoCountEl = document.getElementById('autoSmsCount');
+  const manualCountEl = document.getElementById('manualSmsCount');
+
+  if (todayCountEl) todayCountEl.textContent = todaySms;
+  if (autoCountEl) autoCountEl.textContent = autoSms;
+  if (manualCountEl) manualCountEl.textContent = manualSms;
+}
+
+/* ===============================================
+   ✅ AVTOMATIK SMS YUBORISH (Har kuni 08:00 da)
+=============================================== */
+function checkAndSendAutoSms() {
+  const now = new Date();
+  const currentHour = now.getHours();
+  const todayStr = getDateKey(now);
+
+  // ✅ FAQAT 08:00 DA ISHLAYDI
+  if (currentHour !== 8) {
+    console.log(`⏰ Hozir soat ${currentHour}:00. SMS 08:00 da yuboriladi.`);
+    return;
+  }
+
+  console.log('🔔 08:00 - Avtomatik SMS tekshirilmoqda...');
+
+  debtors.forEach(debtor => {
+    const daysLeft = -getDaysOverdue(debtor.returnDate);
+
+    // 1 kun qolganda SMS yuborish
+    if (daysLeft === 1) {
+      const lastSmsDate = localStorage.getItem(`last_auto_sms_${debtor.id}`);
+
+      if (lastSmsDate !== todayStr) {
+        sendAutoSms(debtor);
+      }
+    }
+
+    // Muddati o'tgan bo'lsa (har 3 kunda)
+    if (daysLeft < 0 && Math.abs(daysLeft) % 3 === 0) {
+      const lastOverdueSms = localStorage.getItem(`last_overdue_sms_${debtor.id}`);
+
+      if (lastOverdueSms !== todayStr) {
+        sendOverdueSms(debtor, Math.abs(daysLeft));
+      }
+    }
+  });
+
+  renderDebtors();
+  renderSmsHistory();
+}
+
+/* ===============================================
+   ✅ VAQT TEKSHIRISH (Har 1 minutda)
+=============================================== */
+function startAutoSmsScheduler() {
+  // Dastlab tekshirish
+  checkAndSendAutoSms();
+
+  // Har 1 minutda tekshirish
+  setInterval(() => {
+    checkAndSendAutoSms();
+  }, 60000); // 60 sekund = 1 minut
+
+  console.log('✅ Avtomatik SMS tizimi ishga tushdi (08:00 da yuborish)');
+}
+
+// 🔒 RESPONSIVE TD SAFETY FIX (FILTERLAR UCHUN)
+if (window.innerWidth <= 767) {
+  document.querySelectorAll('#debtorTableBody td').forEach(td => {
+    const content = td.firstElementChild;
+    if (content) {
+      content.style.flex = '1';
+      content.style.minWidth = '0';
+    }
+  });
+}
+
+function renderDebtors() {
+  const tbody = document.getElementById('debtorTableBody');
+  if (!tbody) return;
+
+  const searchTerm = document.getElementById('searchInput')?.value.toLowerCase() || "";
+
+  let filtered = debtors.filter(d => {
+    const matchSearch = d.name.toLowerCase().includes(searchTerm) ||
+      d.phone.includes(searchTerm);
+    if (currentFilter === 'all') return matchSearch;
+    const status = getStatus(d.returnDate);
+    return matchSearch && status.class === currentFilter;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="7" style="text-align:center; padding:2rem; color:#94a3b8;">
+          <div style="font-size:3rem; margin-bottom:1rem;">📭</div>
+          <div style="font-size:1.1rem; font-weight:600; margin-bottom:0.5rem;">Qarzdor topilmadi</div>
+          <div style="font-size:0.9rem;">Yangi qarzdor qo'shish uchun yuqoridagi tugmani bosing</div>
+        </td>
+      </tr>
+    `;
+    if (typeof renderOverdueCards === "function") renderOverdueCards();
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(d => {
+    const status = getStatus(d.returnDate);
+    const daysLeft = -getDaysOverdue(d.returnDate);
+    const daysOverdue = getDaysOverdue(d.returnDate);
+
+    let overdueText = daysOverdue > 0 ? `${daysOverdue} kun kechikdi` :
+      daysOverdue === 0 ? 'Bugun' : `${Math.abs(daysOverdue)} kun qoldi`;
+
+    const today = getToday();
+    const lastAutoSms = localStorage.getItem(`last_auto_sms_${d.id}`);
+    const lastOverdueSms = localStorage.getItem(`last_overdue_sms_${d.id}`);
+    const lastManualSms = localStorage.getItem(`last_sms_${d.id}`);
+
+    // ✅ PROFESSIONAL SMS STATUS BADGES
+    let smsBadge = '';
+
+    if (lastManualSms === today) {
+      smsBadge = `
+        <div class="sms-status-badge sms-sent">
+          <i class="bi bi-check-circle-fill"></i>
+          <span>Bugun qo'lda SMS yuborilgan</span>
+        </div>
+      `;
+    } else if (lastAutoSms === today) {
+      smsBadge = `
+        <div class="sms-status-badge sms-sent">
+          <i class="bi bi-robot"></i>
+          <span>Bugun avtomatik eslatma yuborilgan</span>
+        </div>
+      `;
+    } else if (lastOverdueSms === today) {
+      smsBadge = `
+        <div class="sms-status-badge sms-sent sms-overdue">
+          <i class="bi bi-exclamation-triangle-fill"></i>
+          <span>Bugun muddati o'tgan eslatma yuborilgan</span>
+        </div>
+      `;
+    } else if (daysLeft === 1) {
+      smsBadge = `
+        <div class="sms-status-badge sms-pending">
+          <i class="bi bi-clock-fill"></i>
+          <span>Ertaga avtomatik SMS yuboriladi</span>
+        </div>
+      `;
+    } else if (daysOverdue > 0 && daysOverdue % 3 === 0) {
+      smsBadge = `
+        <div class="sms-status-badge sms-pending sms-overdue">
+          <i class="bi bi-bell-fill"></i>
+          <span>Bugun eslatma yuboriladi</span>
+        </div>
+      `;
+    } else {
+      smsBadge = `
+        <div class="sms-status-badge sms-no-action">
+          <i class="bi bi-dash-circle"></i>
+          <span>SMS yuborilmagan</span>
+        </div>
+      `;
+    }
+
+    return `
+      <tr>
+        <td data-label="Ism">
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <strong style="font-size:1.05rem; color:#1e293b;text-transform: capitalize;">${d.name}</strong>
+            ${smsBadge}
+          </div>
+        </td>
+        <td data-label="Telefon">
+          <a href="tel:${d.phone}" style="color:#3b82f6; text-decoration:none; font-weight:500;">
+            <i class="bi bi-telephone"></i> ${d.phone}
+          </a>
+        </td>
+        <td data-label="Qarz">
+          <strong style="font-size:1.1rem; color:#dc2626;">${d.amount.toLocaleString()} so'm</strong>
+        </td>
+        <td data-label="Qaytarish sanasi">
+          <div style="display:flex; flex-direction:column;font-size:0.9rem; gap:4px;">
+            <strong>${formatDate(d.returnDate)}</strong>
+            <span class="status-badge ${status.class}">${overdueText}</span>
+          </div>
+        </td>
+        <td data-label="Holat">
+          <span class="status-badge-large ${status.class}">${status.text}</span>
+        </td>
+        <td data-label="Amallar">
+          <div class="action-buttons-grid">
+            <button class="action-btn action-btn-call" onclick="contactDebtor(${d.id})" title="Qo'ng'iroq qilish">
+              <i class="bi bi-telephone-fill"></i>
+            </button>
+            <button class="action-btn action-btn-sms" onclick="openSmsModal(${d.id})" title="SMS yuborish">
+              <i class="bi bi-chat-dots-fill"></i>
+            </button>
+            <button class="action-btn action-btn-add" onclick="openAdjustModal(${d.id}, 'add')" title="Qarz qo'shish">
+              <i class="bi bi-plus-circle-fill"></i>
+            </button>
+            <button class="action-btn action-btn-reduce" onclick="openAdjustModal(${d.id}, 'reduce')" title="To'lov qabul qilish">
+              <i class="bi bi-dash-circle-fill"></i>
+            </button>
+            <button class="action-btn action-btn-delete" onclick="deleteDebtor(${d.id})" title="O'chirish">
+              <i class="bi bi-trash-fill"></i>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  if (typeof renderOverdueCards === "function") renderOverdueCards();
+
+}
+
+function updateStatistics() {
+  let overdueCount = 0, overdueAmount = 0;
+  let upcomingCount = 0, upcomingAmount = 0;
+
+  debtors.forEach(d => {
+    const status = getStatus(d.returnDate);
+    if (status.class === 'overdue') {
+      overdueCount++;
+      overdueAmount += Number(d.amount || 0);
+    } else if (status.class === 'upcoming') {
+      upcomingCount++;
+      upcomingAmount += Number(d.amount || 0);
+    }
+  });
+
+  const oneMonthAgo = new Date();
+  oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+
+  const monthlyPayments = paidDebtors.filter(p => new Date(p.date) >= oneMonthAgo);
+  const monthlyTotal = monthlyPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const uniqueDebtors = new Set(monthlyPayments.map(p => p.debtorName)).size;
+
+  const overdueAmountEl = document.getElementById('overdueAmount');
+  const overdueCountEl = document.getElementById('overdueCount');
+  const upcomingAmountEl = document.getElementById('upcomingAmount');
+  const upcomingCountEl = document.getElementById('upcomingCount');
+  const totalAmountEl = document.getElementById('totalAmount');
+  const totalCountEl = document.getElementById('totalCount');
+
+  if (overdueAmountEl) overdueAmountEl.textContent = `${overdueAmount.toLocaleString()} so'm`;
+  if (overdueCountEl) overdueCountEl.textContent = overdueCount;
+  if (upcomingAmountEl) upcomingAmountEl.textContent = `${upcomingAmount.toLocaleString()} so'm`;
+  if (upcomingCountEl) upcomingCountEl.textContent = upcomingCount;
+  if (totalAmountEl) totalAmountEl.textContent = `${monthlyTotal.toLocaleString()} so'm`;
+  if (totalCountEl) totalCountEl.textContent = uniqueDebtors;
+}
+
+function showSuccessMessage(message) {
+  const div = document.createElement('div');
+  div.className = 'success-message';
+  div.innerHTML = `<i class="bi bi-check-circle"></i> ${message}`;
+  document.body.appendChild(div);
+
+  setTimeout(() => {
+    div.remove();
+  }, 3000);
+}
+
+async function syncAllApiData() {
+  if (!window.crmApi) return;
+
+  try {
+    await apiLoadCategories();
+    await apiLoadProducts();
+    await apiLoadSales();
+    await apiLoadDebtors();
+    await loadProfileSettings();
+
+    if (typeof getDashboardStatistics === "function") {
+      await getDashboardStatistics();
+    }
+
+    renderLowStockAlerts(products);
+    renderOverdueCards();
+  } catch (error) {
+    console.error("API sync error:", error);
+  }
+}
+
+/* ===============================================
+   ✅ SAHIFA YUKLANGANDA (INITIALIZATION)
+=============================================== */
+document.addEventListener("DOMContentLoaded",
+  () => {
+    const savedPage = localStorage.getItem("activePage") || "dashboard";
+    const savedTitle = localStorage.getItem("activePageTitle") || "Dashboard";
+
+    openPage(savedPage, savedTitle);
+
+    if (checkAndResetDailyIfNeeded()) {
+      renderTransactions();
+    }
+
+    renderCategories();
+    renderProducts();
+    renderSaleProducts();
+    renderSales();
+    renderTransactions();
+    updateDailySalesCounter();
+    updateDailySalesPageCounter();
+    updateTotalTransactions();
+    updateMonthlyRevenueUI();
+    updateProfitUI();
+    updateInventoryBalanceUI();
+    updateTotalDebtCounter();
+    updateCharts();
+
+    // SMS tizimi
+    renderSmsHistory();
+    renderDebtors();
+    updateStatistics();
+    bindSystemSettings();
+
+    syncAllApiData();
+
+    // ✅ Avtomatik SMS tizimini ishga tushirish (08:00 da)
+    startAutoSmsScheduler();
+
+    // Har daqiqada kun o'zgarganini tekshirish
+    setInterval(() => {
+      if (checkAndResetDailyIfNeeded()) {
+        updateDailySalesCounter();
+        updateDailySalesPageCounter();
+        renderSales();
+        renderTransactions();
+        updateTotalTransactions();
+        updateMonthlyRevenueUI();
+        updateProfitUI();
+        updateInventoryBalanceUI();
+        updateCharts();
+      }
+    }, 60000);
+
+    // Event listeners
+    // const debtorForm = document.getElementById('debtorForm');
+    // if (debtorForm) {
+    //   debtorForm.addEventListener('submit', handleSubmit);
+    // }
+
+    const adjustForm = document.getElementById('adjustDebtForm');
+    if (adjustForm && !adjustForm.hasAttribute('onsubmit')) {
+      adjustForm.addEventListener('submit', handleAdjustDebt);
+    }
+
+    const smsForm = document.getElementById('smsForm');
+    if (smsForm && !smsForm.hasAttribute('onsubmit')) {
+      smsForm.addEventListener('submit', sendSms);
+    }
+
+    const smsMessage = document.getElementById('smsMessage');
+    if (smsMessage) {
+      smsMessage.addEventListener('input', function () {
+        const preview = document.getElementById('smsPreview');
+        if (preview) {
+          preview.textContent = this.value;
+        }
+      });
+    }
+
+    document.querySelectorAll('.filter-tabs button').forEach(button => {
+      button.addEventListener('click', function () {
+        document.querySelectorAll('.filter-tabs button').forEach(btn => btn.classList.remove('active'));
+        this.classList.add('active');
+        currentFilter = this.dataset.filter;
+        renderDebtors();
+      });
+    });
+
+    const searchInput = document.getElementById('searchInput');
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        renderDebtors();
+      });
+    }
+
+    const debtorPhoneInput = document.getElementById('debtorPhone');
+    if (debtorPhoneInput) {
+      debtorPhoneInput.addEventListener('input', function () {
+        this.value = normalizeDebtPhone(this.value);
+      });
+    }
+
+    const debtorModal = document.getElementById('debtorModal');
+    if (debtorModal) {
+      debtorModal.addEventListener('click', function (e) {
+        if (e.target === this) closeModal();
+      });
+    }
+
+    const smsModal = document.getElementById('smsModal');
+    if (smsModal) {
+      smsModal.addEventListener('click', function (e) {
+        if (e.target === this) closeSmsModal();
+      });
+    }
+
+    const adjustDebtModal = document.getElementById('adjustDebtModal');
+    if (adjustDebtModal) {
+      adjustDebtModal.addEventListener('click', function (e) {
+        if (e.target === this) closeAdjustModal();
+      });
+    }
+  });
+
+// Kam qolgan tavarlar 
+function getStockMeta(product) {
+  const initial = Number(product.initialStock) || 0;
+  const current = Number(product.stock) || 0;
+
+  const percent = initial > 0
+    ? Math.min(100, Math.round((current / initial) * 100))
+    : 0;
+
+  if (current <= 0) {
+    return { percent: 0, status: "danger", label: "TUGAGAN" };
+  }
+
+  if (percent <= 20) {
+    return { percent, status: "warning", label: "KAM QOLGAN" };
+  }
+
+  return null; // kam zaxira emas
+}
+// Alert cardlarni render qilish
+function renderLowStockAlerts(products) {
+  const container = document.getElementById("lowStockContainer");
+  if (!container) return;
+
+  container.innerHTML = "";
+
+  products.forEach(product => {
+    const meta = getStockMeta(product);
+    if (!meta) return;
+
+    container.innerHTML += `
+      <div class="stock-card ${meta.status}">
+        <div class="stock-card-header">
+          <div>
+            <div class="stock-title">${product.name}</div>
+            <div class="stock-category">${product.category}</div>
+          </div>
+        </div>
+
+        <div class="stock-values">
+          <span>Boshlang‘ich:</span>
+          <strong>${product.initialStock} ${product.unit}</strong>
+        </div>
+
+        <div class="stock-values">
+          <span>Hozirgi:</span>
+          <strong>${product.stock} ${product.unit}</strong>
+        </div>
+
+        <div class="progress">
+          <div class="progress-bar ${meta.status}"
+               style="width:${meta.percent}%"></div>
+        </div>
+
+        <div class="stock-status ${meta.status}">
+          ${meta.label} — ${meta.percent}% qolgan
+        </div>
+      </div>
+    `;
+  });
+}
+renderLowStockAlerts(products);
+
+// Card Debtors//
+
+/* ===============================================
+   MUDDATI O'TGAN QARZDORLAR CARDLARI (debtorTableBody dan)
+=============================================== */
+function renderOverdueCards() {
+  const container = document.getElementById("overdueCards");
+  if (!container) return;
+
+  // debtors massividan muddati o'tganlarni filtrlash
+  const overdueDebtors = debtors
+    .map(d => {
+      const overdueDays = getDaysOverdue(d.returnDate);
+      return {
+        id: d.id,
+        name: d.name,
+        amount: d.amount,
+        overdueDays: overdueDays
+      };
+    })
+    .filter(d => d.overdueDays > 0) // faqat muddati o'tganlar
+    .sort((a, b) => b.overdueDays - a.overdueDays); // ko'p kechikkan birinchi
+
+  // Agar muddati o'tganlar bo'lmasa
+  if (overdueDebtors.length === 0) {
+    container.innerHTML = `
+      <div class="overdue-empty">
+        <div class="overdue-empty-icon">✓</div>
+        <div class="overdue-empty-text">Muddati o'tgan qarzdorlar yo'q</div>
+      </div>
+    `;
+    return;
+  }
+
+  // Cardlarni chiqarish
+  container.innerHTML = overdueDebtors.map((d, index) => {
+    // Rangni aniqlash
+    const urgencyClass = d.overdueDays >= 7 ? 'critical' :
+      d.overdueDays >= 3 ? 'warning' : 'mild';
+
+    return `
+      <div class="overdue-card-mini ${urgencyClass}" 
+           style="animation-delay: ${index * 0.05}s"
+           onclick="highlightDebtor(${d.id})">
+        <div class="overdue-mini-left">
+          <div class="overdue-mini-name">${d.name}</div>
+          <div class="overdue-mini-amount">${d.amount.toLocaleString()} so'm</div>
+        </div>
+        <div class="overdue-mini-right">
+          <div class="overdue-mini-days ${urgencyClass}">
+            ${d.overdueDays} kun
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* ===============================================
+   QARZDORNI JADVALDA HIGHLIGHT QILISH (bonus)
+=============================================== */
+function highlightDebtor(debtorId) {
+  // Agar Qarzdorlar sahifasiga o'tkazish kerak bo'lsa
+  openPage('debtors', 'Qarzdorlar');
+
+  // Bir oz kutib, qarzdorni highlight qilish
+  setTimeout(() => {
+    const rows = document.querySelectorAll('#debtorTableBody tr');
+    rows.forEach(row => {
+      row.style.background = '';
+    });
+
+    // Kerakli qarzdorni topish va highlight qilish
+    const targetRow = Array.from(rows).find(row => {
+      return row.innerHTML.includes(`onclick="contactDebtor(${debtorId})"`);
+    });
+
+    if (targetRow) {
+      targetRow.style.background = '#fef2f2';
+      targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      setTimeout(() => {
+        targetRow.style.background = '';
+      }, 3000);
+    }
+  }, 300);
+}
+document.addEventListener("DOMContentLoaded", () => {
+
+  renderDebtors();
+  updateStatistics(); // bu avtomatik renderOverdueCards() ni chaqiradi
+  renderOverdueCards();
+
+});
+
+
+//---------------------------------------- Admin Profile ----------------------------------------//
+// Tab Switching
+function switchTab(tabName, tabEl) {
+  // Hide all content
+  document.querySelectorAll('.tab-content').forEach(content => {
+    content.classList.add('hidden');
+  });
+
+  // Remove active class from all tabs
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.classList.remove('active');
+  });
+
+  // Show selected content
+  const content = document.getElementById(tabName + '-content');
+  if (content) {
+    content.classList.remove('hidden');
+  }
+
+  // Add active class to selected tab
+  const activeTab =
+    tabEl ||
+    (typeof event !== 'undefined' ? event.target : null) ||
+    Array.from(document.querySelectorAll('.tab')).find(tab =>
+      (tab.getAttribute('onclick') || '').includes(`'${tabName}'`)
+    );
+
+  activeTab?.classList.add('active');
+}
+
+// Form Validation
+function validateForm() {
+  let isValid = true;
+  const errors = {};
+
+  // Full Name
+  const fullName = document.getElementById('fullName').value.trim();
+  if (!fullName) {
+    errors.fullName = "To'liq ism kiritish majburiy";
+    isValid = false;
+  }
+
+  // Email
+  const email = document.getElementById('email').value.trim();
+  if (!email) {
+    errors.email = "E-pochta manzili kiritish majburiy";
+    isValid = false;
+  } else if (!/\S+@\S+\.\S+/.test(email)) {
+    errors.email = "Noto'g'ri e-pochta manzili";
+    isValid = false;
+  }
+
+  // Phone
+  const phone = document.getElementById('phone').value.trim();
+  if (!phone) {
+    errors.phone = "Telefon raqami kiritish majburiy";
+    isValid = false;
+  }
+
+  // Company
+  const company = document.getElementById('company').value.trim();
+  if (!company) {
+    errors.company = "Kompaniya nomi kiritish majburiy";
+    isValid = false;
+  }
+
+  // Display errors
+  ['fullName', 'email', 'phone', 'company'].forEach(field => {
+    const errorElement = document.getElementById(field + 'Error');
+    const inputElement = document.getElementById(field);
+
+    if (errors[field]) {
+      errorElement.textContent = errors[field];
+      errorElement.classList.remove('hidden');
+      inputElement.classList.add('error');
+    } else {
+      errorElement.classList.add('hidden');
+      inputElement.classList.remove('error');
+    }
+  });
+
+  return isValid;
+}
+
+function mapDepartmentToApi(value) {
+  const map = {
+    savdo: "Savdo",
+    it: "IT",
+    moliya: "Moliya",
+    marketing: "Marketing"
+  };
+  return map[String(value || "").toLowerCase()] || null;
+}
+
+function mapDepartmentFromApi(value) {
+  const map = {
+    Savdo: "savdo",
+    IT: "it",
+    Moliya: "moliya",
+    Marketing: "marketing"
+  };
+  return map[value] || "boshqaruv";
+}
+
+async function loadProfileSettings() {
+  if (!window.crmApi) return;
+
+  try {
+    const response = await window.crmApi.get("/api/v1/settings/profile");
+    const user = response.data;
+
+    const fullNameEl = document.getElementById("fullName");
+    const emailEl = document.getElementById("email");
+    const phoneEl = document.getElementById("phone");
+    const companyEl = document.getElementById("company");
+    const departmentEl = document.getElementById("department");
+
+    if (fullNameEl) fullNameEl.value = user.full_name || "";
+    if (emailEl) emailEl.value = user.email || "";
+    if (phoneEl) phoneEl.value = user.phone || "";
+    if (companyEl) companyEl.value = user.company_name || "";
+    if (departmentEl) departmentEl.value = mapDepartmentFromApi(user.department);
+
+    const settingToggles = document.querySelectorAll("#settings-content .toggle-switch input");
+    if (settingToggles[0]) settingToggles[0].checked = user.email_notifications !== false;
+    if (settingToggles[1]) settingToggles[1].checked = !!user.dark_mode;
+
+    if (window.AuthSystem && typeof window.AuthSystem.updateCurrentUserData === "function") {
+      window.AuthSystem.updateCurrentUserData(user);
+    }
+
+    window.dispatchEvent(new CustomEvent("profileUpdated", {
+      detail: {
+        fullName: user.full_name,
+        email: user.email,
+        phone: user.phone,
+        company: user.company_name,
+        department: user.department || user.role,
+        avatar: user.avatar_url
+      }
+    }));
+  } catch (error) {
+    console.error("Profile load error:", error);
+  }
+}
+
+function bindSystemSettings() {
+  const settingToggles = document.querySelectorAll("#settings-content .toggle-switch input");
+  const emailToggle = settingToggles[0];
+  const darkToggle = settingToggles[1];
+
+  if (!emailToggle || !darkToggle || emailToggle.dataset.apiBound === "true") return;
+
+  emailToggle.dataset.apiBound = "true";
+  darkToggle.dataset.apiBound = "true";
+
+  async function saveSystemSettings() {
+    try {
+      await window.crmApi.put("/api/v1/settings/system", {
+        email_notifications: emailToggle.checked,
+        dark_mode: darkToggle.checked
+      });
+      showNotification("Sozlamalar saqlandi!", "success");
+    } catch (error) {
+      console.error(error);
+      showNotification(getApiErrorMessage(error, "Sozlamalarni saqlashda xatolik yuz berdi"), "error");
+      loadProfileSettings();
+    }
+  }
+
+  emailToggle.addEventListener("change", saveSystemSettings);
+  darkToggle.addEventListener("change", saveSystemSettings);
+}
+
+// Save Changes
+async function saveChanges() {
+  if (validateForm()) {
+    const data = {
+      fullName: document.getElementById("fullName").value.trim(),
+      email: document.getElementById("email").value.trim(),
+      phone: document.getElementById("phone").value.trim(),
+      company: document.getElementById("company").value.trim(),
+      department: document.getElementById("department").value
+    };
+
+    try {
+      const response = await window.crmApi.put("/api/v1/settings/profile", {
+        full_name: data.fullName,
+        email: data.email,
+        phone: data.phone,
+        company_name: data.company,
+        department: mapDepartmentToApi(data.department)
+      });
+
+      const user = response.data;
+      localStorage.setItem("profile_data", JSON.stringify(data));
+
+      if (window.AuthSystem && typeof window.AuthSystem.updateCurrentUserData === "function") {
+        window.AuthSystem.updateCurrentUserData(user);
+      }
+
+      window.dispatchEvent(new CustomEvent("profileUpdated", {
+        detail: {
+          fullName: user.full_name || data.fullName,
+          email: user.email || data.email,
+          phone: user.phone || data.phone,
+          company: user.company_name || data.company,
+          department: user.department || data.department,
+          avatar: user.avatar_url || null
+        }
+      }));
+
+      showNotification("O'zgarishlar muvaffaqiyatli saqlandi!", "success");
+    } catch (error) {
+      console.error(error);
+      showNotification(getApiErrorMessage(error, "Profilni saqlashda xatolik yuz berdi"), "error");
+    }
+  } else {
+    showNotification("Qaytarib bo'lmaydigan xatolar!", "error");
+  }
+}
+
+// Show Notification
+function showNotification(message, type) {
+  const notification = document.getElementById('notification');
+  const notificationText = document.getElementById('notificationText');
+
+  notification.className = 'notification show ' + type;
+  notificationText.textContent = message;
+
+  setTimeout(() => {
+    notification.classList.remove('show');
+  }, 3000);
+}
+
+// Clear errors on input
+document.querySelectorAll('.form-input, .form-select').forEach(input => {
+  input.addEventListener('input', function () {
+    const errorElement = document.getElementById(this.id + 'Error');
+    if (errorElement) {
+      errorElement.classList.add('hidden');
+      this.classList.remove('error');
+    }
+  });
+});
+
+// Profile avatar
+const avatarInput = document.getElementById("avatarInput");
+const avatarImg = document.getElementById("profileAvatar");
+const avatarFallback = document.getElementById("avatarFallback");
+
+// Fayl tanlashni ochish
+function triggerAvatarUpload() {
+  if (avatarInput) {
+    avatarInput.click();
+  }
+}
+
+// Yuklash
+if (avatarInput && avatarImg && avatarFallback) {
+  avatarInput.addEventListener("change", async function () {
+    const file = this.files[0];
+    if (!file) return;
+
+    // 🔒 Format tekshirish
+    const allowedTypes = ["image/jpeg", "image/png", "image/gif"];
+    if (!allowedTypes.includes(file.type)) {
+      alert("Faqat JPG, PNG yoki GIF ruxsat etiladi!");
+      return;
+    }
+
+    // 🔒 Hajm tekshirish (2MB)
+    if (file.size > 2 * 1024 * 1024) {
+      alert("Rasm hajmi 2MB dan oshmasligi kerak!");
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append("avatar", file);
+
+      const response = await window.crmApi.post("/api/v1/settings/profile/avatar", formData, {
+        headers: { "Content-Type": "multipart/form-data" }
+      });
+
+      const avatarUrl = normalizeApiAssetUrl(response.data && response.data.avatar_url);
+
+      // UI
+      avatarImg.src = avatarUrl;
+      avatarImg.classList.remove("d-none");
+      avatarFallback.style.display = "none";
+
+      localStorage.setItem("profile_avatar", avatarUrl);
+
+      if (window.AuthSystem && typeof window.AuthSystem.updateCurrentUserData === "function") {
+        window.AuthSystem.updateCurrentUserData(response.data);
+      }
+
+      window.dispatchEvent(new CustomEvent("profileUpdated", {
+        detail: { avatar: avatarUrl }
+      }));
+
+      showNotification("Avatar muvaffaqiyatli yangilandi!", "success");
+    } catch (error) {
+      console.error(error);
+      alert(getApiErrorMessage(error, "Avatarni yuklashda xatolik yuz berdi"));
+    }
+  });
+}
+
+// Sahifa ochilganda avatarni yuklash
+(function loadAvatarOnStart() {
+  const savedAvatar = localStorage.getItem("profile_avatar");
+  if (savedAvatar && avatarImg && avatarFallback) {
+    avatarImg.src = savedAvatar;
+    avatarImg.classList.remove("d-none");
+    avatarFallback.style.display = "none";
+  }
+})();
+/**
+         * Professional Navigation System
+         * Sahifalar orasida o'tish uchun markazlashgan tizim
+         */
+var NavigationManager = {
+  // Konfiguratsiya - bu yerda sahifalar yo'llarini belgilang
+  routes: {
+    profile: '/profile.html',           // yoki '#profile' hash routing uchun
+    settings: '/settings.html',         // yoki '#settings'
+    notifications: '/notifications.html', // yoki '#notifications'
+    help: '/help.html',                 // yoki '#help'
+    dashboard: '/dashboard.html'        // yoki '#dashboard'
+  },
+
+  // Navigatsiya metodi
+  navigateTo: function (page) {
+    const sectionId = page === 'profile' ? 'settings' : page;
+    const section = document.getElementById(sectionId);
+
+    if (section && typeof openPage === "function") {
+      openPage(sectionId, this.getPageTitle(page));
+      return;
+    }
+
+    if (this.routes[page]) {
+      window.location.href = this.routes[page].replace(/^\//, '');
+    }
+
+    console.log('Navigating to:', page);
+  },
+
+  // Sahifa holatini o'zgartirish (SPA uchun)
+  changePageState: function (page) {
+    // Bu yerda sahifa content'ini o'zgartirishingiz mumkin
+    var titleEl = document.getElementById('pageTitle');
+    if (titleEl) {
+      titleEl.textContent = this.getPageTitle(page);
+    }
+
+    // Sahifa ko'rinishini o'zgartirish
+    document.querySelectorAll('.section').forEach(function (section) {
+      section.style.display = 'none';
+    });
+
+    var targetSection = document.getElementById(page);
+    if (targetSection) {
+      targetSection.style.display = 'block';
+    }
+  },
+
+  // Sahifa sarlavhasini olish
+  getPageTitle: function (page) {
+    var titles = {
+      profile: 'Shaxsiy Profil',
+      settings: 'Sozlamalar',
+      notifications: 'Bildirishnomalar',
+      help: 'Yordam',
+      dashboard: 'Dashboard'
+    };
+    return titles[page] || 'Dashboard';
+  },
+
+  init: function () {
+    var self = this;
+
+    // Barcha dropdown itemlarga listener qo'shish
+    document.querySelectorAll('[data-page]').forEach(function (item) {
+      item.addEventListener('click', function (e) {
+        e.preventDefault();
+        var page = this.getAttribute('data-page');
+        self.navigateTo(page);
+
+        // Dropdown'ni yopish
+        ProfileDropdownManager.close();
+      });
+    });
+  }
+};
+
+/**
+ * Profile Dropdown Manager
+ * Dropdown ochish/yopish va animatsiyalarni boshqarish
+ */
+var ProfileDropdownManager = {
+
+  trigger: null,
+  dropdown: null,
+  overlay: null,
+
+  init: function () {
+    this.trigger = document.getElementById('profileTrigger');
+    this.dropdown = document.getElementById('profileDropdown');
+    this.overlay = document.getElementById('dropdownOverlay');
+
+    if (!this.trigger || !this.dropdown || !this.overlay) {
+      return;
+    }
+
+    if (this.trigger.dataset.dropdownBound === "true") {
+      return;
+    }
+
+    this.trigger.dataset.dropdownBound = "true";
+
+    this.attachEventListeners();
+  },
+
+  attachEventListeners: function () {
+    var self = this;
+
+    // Toggle dropdown
+    this.trigger.addEventListener('click', function (e) {
+      e.stopPropagation();
+      self.toggle();
+    });
+
+    // Close on overlay click
+    this.overlay.addEventListener('click', function () {
+      self.close();
+    });
+
+    // Close on outside click
+    document.addEventListener('click', function (e) {
+      if (!self.trigger.contains(e.target) && !self.dropdown.contains(e.target)) {
+        self.close();
+      }
+    });
+
+    // Close on ESC key
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        self.close();
+      }
+    });
+  },
+
+  toggle: function () {
+    if (this.dropdown.classList.contains('show')) {
+      this.close();
+    } else {
+      this.open();
+    }
+  },
+
+  open: function () {
+    this.trigger.classList.add('active');
+    this.dropdown.classList.add('show');
+    this.overlay.classList.add('show');
+  },
+
+  close: function () {
+    this.trigger.classList.remove('active');
+    this.dropdown.classList.remove('show');
+    this.overlay.classList.remove('show');
+  }
+
+};
+
+/**
+ * Statistics Manager
+ * Statistika ma'lumotlarini boshqarish
+ */
+var StatisticsManager = {
+  init: function () {
+    this.updateTodayDate();
+    this.loadStats();
+    this.startRealTimeClock();
+  },
+
+  // Bugungi sanani yangilash
+  updateTodayDate: function () {
+    var months = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyun', 'Iyul', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'];
+    var days = ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'];
+
+    var now = new Date();
+    var dayName = days[now.getDay()];
+    var day = now.getDate();
+    var month = months[now.getMonth()];
+
+    var todayLabel = dayName + ', ' + day + ' ' + month;
+    document.getElementById('todayLabel').textContent = todayLabel;
+  },
+
+  // Real vaqt soat (har daqiqada yangilanadi)
+  startRealTimeClock: function () {
+    var self = this;
+    this.updateTodayDate();
+
+    // Har daqiqada yangilanadi
+    setInterval(function () {
+      self.updateTodayDate();
+      self.checkNewDay();
+    }, 60000);
+  },
+
+  // Yangi kun boshlanganini tekshirish
+  checkNewDay: function () {
+    var today = new Date().toDateString();
+    var lastDate = localStorage.getItem('crm_last_date');
+
+    if (lastDate !== today) {
+      this.resetTodayActions();
+      localStorage.setItem('crm_last_date', today);
+    }
+  },
+
+  // Statistikani yuklash
+  loadStats: function () {
+    var stats = localStorage.getItem('crm_statistics');
+    if (stats) {
+      try {
+        var data = JSON.parse(stats);
+        document.getElementById('statCustomers').textContent = data.customers || 156;
+        document.getElementById('statDeals').textContent = data.deals || 89;
+        document.getElementById('statToday').textContent = data.todayActions || 0;
+      } catch (e) {
+        console.error('Error loading stats:', e);
+      }
+    } else {
+      this.resetTodayActions();
+    }
+  },
+
+  // Bugungi harakatlarni reset qilish
+  resetTodayActions: function () {
+    var stats = {
+      customers: 156,
+      deals: 89,
+      todayActions: 0
+    };
+    localStorage.setItem('crm_statistics', JSON.stringify(stats));
+    document.getElementById('statToday').textContent = '0';
+  },
+
+  // Harakatni oshirish
+  incrementAction: function () {
+    var stats = localStorage.getItem('crm_statistics');
+    var data = stats ? JSON.parse(stats) : { customers: 156, deals: 89, todayActions: 0 };
+
+    data.todayActions = (data.todayActions || 0) + 1;
+    localStorage.setItem('crm_statistics', JSON.stringify(data));
+    document.getElementById('statToday').textContent = data.todayActions;
+  }
+};
+
+var TopbarProfileManager = {
+
+  init: async function () {
+
+    console.log("🚀 Initializing Topbar Profile Manager")
+
+    await this.loadUserFromAPI()
+
+    this.listenForUpdates()
+
+  },
+
+  // BACKENDDAN USER OLISH
+  loadUserFromAPI: async function () {
+
+    try {
+
+      const Auth = window.AuthSystem
+      const user =
+        Auth && typeof Auth.getCurrentUser === "function"
+          ? Auth.getCurrentUser()
+          : null
+
+      if (!user) {
+        console.log("❌ User topilmadi")
+        return
+      }
+
+      console.log("✅ API USER:", user)
+
+      // BACKEND → FRONTEND MAPPING
+      const mappedData = {
+
+        fullName: user.full_name || user.fullName,
+        email: user.email,
+        phone: user.phone,
+        company: user.company_name || user.storeName,
+        department: this.mapRole(user.role || user.department),
+        avatar: user.avatar_url
+
+      }
+
+      this.updateAllUI(mappedData)
+
+    } catch (error) {
+
+      console.error(
+        "❌ Profile API Error:",
+        error
+      )
+
+    }
+
+  },
+
+  // ROLE TRANSLATE
+  mapRole: function (role) {
+
+    const roleMap = {
+
+      admin: "Boshqaruv",
+      manager: "Manager",
+      seller: "Sotuvchi"
+
+    }
+
+    return roleMap[role] || role
+
+  },
+
+  // UI UPDATE
+  updateAllUI: function (data) {
+
+    console.log(
+      "🎨 Updating UI:",
+      data
+    )
+
+    // FULL NAME
+    if (data.fullName) {
+
+      this.setText(
+        'profileName',
+        data.fullName
+      )
+
+      this.setText(
+        'dropdownName',
+        data.fullName
+      )
+
+      const initials =
+        this.getInitials(data.fullName)
+
+      this.setText(
+        'topbarAvatarFallback',
+        initials
+      )
+
+      this.setText(
+        'dropdownAvatarFallback',
+        initials
+      )
+
+    }
+
+    // EMAIL
+    if (data.email) {
+
+      this.setText(
+        'dropdownEmail',
+        data.email
+      )
+
+    }
+
+    // PHONE
+    if (data.phone) {
+
+      this.setText(
+        'dropdownPhone',
+        data.phone
+      )
+
+    }
+
+    // COMPANY
+    if (data.company) {
+
+      this.setText(
+        'profileEmail',
+        data.company
+      )
+
+    }
+
+    // ROLE
+    if (data.department) {
+
+      this.setText(
+        'dropdownRole',
+        data.department
+      )
+
+    }
+
+    // AVATAR
+    if (data.avatar) {
+
+      this.updateAvatar(data.avatar)
+
+    }
+
+  },
+
+  // TEXT SETTER
+  setText: function (id, value) {
+
+    const el =
+      document.getElementById(id)
+
+    if (el) {
+
+      el.textContent = value
+
+    }
+
+  },
+
+  // AVATAR UPDATE
+  updateAvatar: function (avatarUrl) {
+
+    const elements = [
+
+      {
+        img:
+          document.getElementById(
+            'topbarAvatar'
+          ),
+
+        fallback:
+          document.getElementById(
+            'topbarAvatarFallback'
+          )
+      },
+
+      {
+        img:
+          document.getElementById(
+            'dropdownAvatar'
+          ),
+
+        fallback:
+          document.getElementById(
+            'dropdownAvatarFallback'
+          )
+      }
+
+    ]
+
+    elements.forEach(function (el) {
+
+      if (!el.img || !el.fallback)
+        return
+
+      if (avatarUrl) {
+
+        el.img.src = avatarUrl
+
+        el.img.classList.add('show')
+
+        el.fallback.style.display =
+          'none'
+
+      } else {
+
+        el.img.classList.remove(
+          'show'
+        )
+
+        el.fallback.style.display =
+          'flex'
+
+      }
+
+    })
+
+  },
+
+  // INITIALS
+  getInitials: function (name) {
+
+    if (!name || typeof name !== "string") {
+      return "AU"
+    }
+
+    var parts = name.trim().split(" ")
+
+    if (parts.length === 1) {
+
+      return parts[0]
+        .substring(0, 2)
+        .toUpperCase()
+
+    }
+
+    return (
+      parts[0][0] +
+      parts[parts.length - 1][0]
+    ).toUpperCase()
+
+  },
+
+  // REALTIME UPDATE
+  listenForUpdates: function () {
+
+    const self = this
+
+    window.addEventListener(
+      'profileUpdated',
+
+      function (e) {
+
+        console.log(
+          "🔄 Profile Updated Event:",
+          e.detail
+        )
+
+        self.updateAllUI(e.detail)
+
+      }
+
+    )
+
+  }
+
+}
+
+/**
+ * Logout Manager
+ * Tizimdan chiqish jarayonini boshqarish
+ */
+var LogoutManager = {
+  init: function () {
+    var logoutBtn = document.getElementById('logoutBtn');
+    if (!logoutBtn || logoutBtn.dataset.logoutBound === "true") {
+      return;
+    }
+
+    logoutBtn.dataset.logoutBound = "true";
+
+    logoutBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      LogoutManager.logout();
+    });
+  },
+
+  logout: function () {
+    if (confirm('Haqiqatan ham tizimdan chiqmoqchimisiz?')) {
+      if (window.AuthSystem && typeof AuthSystem.logout === "function") {
+        AuthSystem.logout();
+        return;
+      }
+
+      // Ma'lumotlarni tozalash
+      this.clearUserData();
+
+      // Login sahifasiga yo'naltirish
+      this.redirectToLogin();
+    }
+  },
+
+  clearUserData: function () {
+    // MUHIM: Faqat foydalanuvchi ma'lumotlarini tozalang
+    // Tizim sozlamalarini saqlab qoling
+    var keysToRemove = [
+      'profile_data',
+      'profile_avatar',
+      'auth_token',
+      'user_session',
+      'crm_current_user',
+      'crm_session_active',
+      'currentUser',
+      'isLoggedIn',
+      'crm_today_actions',
+      'crm_last_update_date'
+    ];
+
+    keysToRemove.forEach(function (key) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+    });
+
+    // Yoki barcha ma'lumotlarni tozalash
+    // localStorage.clear();
+  },
+
+  redirectToLogin: function () {
+    // Login sahifasiga yo'naltirish
+    window.location.href = 'login.html';
+
+    // Yoki hash routing uchun:
+    // window.location.hash = 'login';
+
+    // Yoki SPA uchun:
+    // var event = new CustomEvent('navigate', { detail: { page: 'login' } });
+    // window.dispatchEvent(event);
+  }
+};
+
+/**
+ * Application Initialization
+ * Barcha modullarni ishga tushirish
+ */
+function initializeApp() {
+  console.log('Initializing CRM Topbar Application...');
+
+  // 1. Navigation tizimini ishga tushirish
+  NavigationManager.init();
+
+  // 2. Profile dropdown'ni sozlash
+  ProfileDropdownManager.init();
+
+  // 3. Profil ma'lumotlarini yuklash
+  TopbarProfileManager.init();
+
+  // 4. Statistika tizimini ishga tushirish
+  StatisticsManager.init();
+
+  // 5. Logout funksiyasini ulash
+  LogoutManager.init();
+
+  // 6. Dashboard statistikalarini API orqali yuklash
+  if (typeof DashboardStatisticsManager !== 'undefined') {
+    DashboardStatisticsManager.init();
+  }
+
+  console.log('Application initialized successfully!');
+}
+
+// DOM yuklanganida ishga tushirish
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initializeApp);
+} else {
+  initializeApp();
+}
+
+/**
+ * Global API - Boshqa sahifalardan foydalanish uchun
+ * 
+ * Misol:
+ * CRMTopbar.updateProfile({ fullName: 'Yangi Ism' });
+ * CRMTopbar.incrementTodayActions();
+ * CRMTopbar.navigate('profile');
+ */
+window.CRMTopbar = {
+  // Profilni yangilash
+  updateProfile: function (data) {
+    data = data || {};
+
+    TopbarProfileManager.updateAllUI({
+      fullName: data.full_name || data.fullName || "",
+      email: data.email || "",
+      phone: data.phone || "",
+      company: data.company_name || data.company || data.storeName || "",
+      department: data.department || data.role || "",
+      avatar: data.avatar_url || data.avatar || ""
+    });
+  },
+
+  // Bugungi harakatlarni oshirish
+  incrementTodayActions: function () {
+    StatisticsManager.incrementAction();
+  },
+
+  // Sahifaga o'tish
+  navigate: function (page) {
+    NavigationManager.navigateTo(page);
+  },
+
+  // Dropdown'ni ochish/yopish
+  toggleDropdown: function () {
+    ProfileDropdownManager.toggle();
+  },
+
+  // Statistikani yangilash
+  updateStats: function (data) {
+    var stats = localStorage.getItem('crm_statistics');
+    var current = stats ? JSON.parse(stats) : {};
+    localStorage.setItem('crm_statistics', JSON.stringify(Object.assign(current, data)));
+    StatisticsManager.loadStats();
+  }
+};
+
+// ----------------------------------------------------------------------------------------
+
+// document.addEventListener("DOMContentLoaded", () => {
+//   const currentUser = JSON.parse(localStorage.getItem("currentUser"));
+
+//   if (!currentUser) {
+//     window.location.href = "login.html";
+//     return;
+//   }
+
+//   // Profil dropdownni to‘ldiramiz
+//   initProfile(currentUser);
+// });
+
+
+// profilga chiqarish
+function initProfile(user) {
+  if (!user) return;
+
+  const displayName = user.fullName || user.fullname || "";
+  const fallback = document.getElementById("dropdownAvatarFallback");
+  const name = document.getElementById("dropdownName");
+  const email = document.getElementById("dropdownEmail");
+
+  if (fallback) fallback.innerText = getInitials(displayName);
+  if (name) name.innerText = displayName;
+  if (email) email.innerText = user.email || "";
+}
+
+// MOBILE BOTTOM NAV CONTROL (WITH STATE SAVE)
+const MOBILE_PAGE_KEY = 'activeMobileSection';
+
+document.querySelectorAll('.mobile-bottom-nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = btn.dataset.target;
+    if (!target) return;
+
+    // Sections
+    document.querySelectorAll('.section').forEach(s =>
+      s.classList.remove('active')
+    );
+    document.getElementById(target)?.classList.add('active');
+
+    // Nav buttons
+    document.querySelectorAll('.mobile-bottom-nav button').forEach(b =>
+      b.classList.remove('active')
+    );
+    btn.classList.add('active');
+
+    // Title
+    const title = btn.querySelector('span')?.innerText;
+    if (title) {
+      document.getElementById('pageTitle').innerText = title;
+    }
+
+    // 💾 SAVE STATE
+    localStorage.setItem(MOBILE_PAGE_KEY, target);
+  });
+});
+
+// 🔁 RESTORE ACTIVE PAGE ON LOAD (MOBILE ONLY)
+document.addEventListener('DOMContentLoaded', () => {
+  // faqat mobile uchun
+  if (window.innerWidth > 991) return;
+
+  const savedSection = localStorage.getItem(MOBILE_PAGE_KEY);
+  if (!savedSection) return;
+
+  const sectionEl = document.getElementById(savedSection);
+  const navBtn = document.querySelector(
+    `.mobile-bottom-nav button[data-target="${savedSection}"]`
+  );
+
+  if (sectionEl && navBtn) {
+    // Sections
+    document.querySelectorAll('.section').forEach(s =>
+      s.classList.remove('active')
+    );
+    sectionEl.classList.add('active');
+
+    // Nav buttons
+    document.querySelectorAll('.mobile-bottom-nav button').forEach(b =>
+      b.classList.remove('active')
+    );
+    navBtn.classList.add('active');
+
+    // Title
+    const title = navBtn.querySelector('span')?.innerText;
+    if (title) {
+      document.getElementById('pageTitle').innerText = title;
+    }
+  }
+});
+
+
+// ===== RESPONSIVE TABLE FIX (AUTO DATA-LABEL) =====
+// ✅ Bu funksiya endi faqat boshqa jadvallar uchun kerak
+// Transactions jadvali uchun data-label to'g'ridan-to'g'ri HTML da qo'shiladi
+function applyResponsiveTables() {
+  document.querySelectorAll("table:not(#transactionsTable, #productTable)").forEach(table => {
+    const headers = Array.from(table.querySelectorAll("thead th"))
+      .map(th => th.innerText.trim());
+
+    table.querySelectorAll("tbody tr").forEach(tr => {
+      Array.from(tr.children).forEach((td, i) => {
+        if (!td.getAttribute("data-label") && headers[i]) {
+          td.setAttribute("data-label", headers[i]);
+        }
+      });
+    });
+  });
+}
+
+document.addEventListener("DOMContentLoaded", applyResponsiveTables);
+
+// ===== SAFE RESPONSIVE TABLE WRAPPER =====
+document.querySelectorAll("table").forEach(table => {
+  if (!table.parentElement.classList.contains("table-responsive-safe")) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "table-responsive-safe";
+    table.parentNode.insertBefore(wrapper, table);
+    wrapper.appendChild(table);
+  }
+});
+
+// /////////////////////////////////////////////////////////////////
+/* ========== AUTHENTICATION & STORAGE ========== */
+
+// Foydalanuvchi ma'lumotlarini olish
+function getUserData() {
+  const Auth = window.AuthSystem;
+
+  if (Auth && typeof Auth.getCurrentUser === "function") {
+    return Auth.getCurrentUser();
+  }
+
+  const userData = localStorage.getItem('currentUser') || sessionStorage.getItem('currentUser');
+  console.log('Dashboard - Getting user data:', userData);
+
+  try {
+    return userData ? JSON.parse(userData) : null;
+  } catch (err) {
+    console.warn("Foydalanuvchi ma'lumoti o'qilmadi:", err);
+    return null;
+  }
+}
+
+// Foydalanuvchi ma'lumotlarini saqlash
+function saveUserData(userData) {
+  const Auth = window.AuthSystem;
+
+  if (Auth && typeof Auth.updateCurrentUserData === "function") {
+    Auth.updateCurrentUserData(userData);
+    return;
+  }
+
+  localStorage.setItem('currentUser', JSON.stringify(userData));
+  console.log('Dashboard - User data saved:', userData);
+}
+
+// Foydalanuvchini tekshirish
+function checkAuth() {
+  const Auth = window.AuthSystem;
+
+  if (Auth && typeof Auth.isSessionValid === "function") {
+    if (!Auth.isSessionValid()) {
+      window.location.href = 'login.html';
+      return false;
+    }
+
+    return true;
+  }
+
+  const isLoggedIn = localStorage.getItem('isLoggedIn') || sessionStorage.getItem('isLoggedIn');
+  console.log('Dashboard - Checking auth:', isLoggedIn);
+
+  if (!isLoggedIn) {
+    console.log('Not logged in, redirecting...');
+    window.location.href = 'login.html';
+    return false;
+  }
+  return true;
+}
+
+// Chiqish funksiyasi
+function logout() {
+  console.log('Logging out...');
+  if (window.AuthSystem && typeof AuthSystem.logout === "function") {
+    AuthSystem.logout();
+    return;
+  }
+
+  localStorage.removeItem('currentUser');
+  localStorage.removeItem('isLoggedIn');
+  sessionStorage.removeItem('currentUser');
+  sessionStorage.removeItem('isLoggedIn');
+  window.location.href = 'login.html';
+}
+
+/* ========== PROFILE DISPLAY ========== */
+
+// Initsialarni olish
+function getInitials(fullName) {
+  if (!fullName) return 'AU';
+  const names = fullName.trim().split(' ');
+  if (names.length >= 2) {
+    return (names[0][0] + names[names.length - 1][0]).toUpperCase();
+  }
+  return fullName.substring(0, 2).toUpperCase();
+}
+
+// Profil ma'lumotlarini yangilash
+function updateProfileDisplay() {
+  console.log('Updating profile display...');
+
+  const userData = getUserData();
+
+  if (!userData) {
+    console.error('Foydalanuvchi ma\'lumotlari topilmadi!');
+    return;
+  }
+
+  console.log('User data for display:', userData);
+
+  const initials = getInitials(userData.fullName);
+  console.log('Initials:', initials);
+
+  // Topbar profil ma'lumotlari
+  const profileName = document.getElementById('profileName');
+  const profileEmail = document.getElementById('profileEmail');
+  const topbarAvatarFallback = document.getElementById('topbarAvatarFallback');
+
+  console.log('Topbar elements:', {
+    profileName: profileName,
+    profileEmail: profileEmail,
+    topbarAvatarFallback: topbarAvatarFallback
+  });
+
+  if (profileName) {
+    profileName.textContent = userData.fullName;
+    console.log('Set profile name:', userData.fullName);
+  }
+  if (profileEmail) {
+    profileEmail.textContent = userData.storeName;
+    console.log('Set profile email/store:', userData.storeName);
+  }
+  if (topbarAvatarFallback) {
+    topbarAvatarFallback.textContent = initials;
+    console.log('Set topbar initials:', initials);
+  }
+
+  // Dropdown profil ma'lumotlari
+  const dropdownName = document.getElementById('dropdownName');
+  const dropdownEmail = document.getElementById('dropdownEmail');
+  const dropdownPhone = document.getElementById('dropdownPhone');
+  const dropdownRole = document.getElementById('dropdownRole');
+  const dropdownAvatarFallback = document.getElementById('dropdownAvatarFallback');
+
+  console.log('Dropdown elements:', {
+    dropdownName: dropdownName,
+    dropdownEmail: dropdownEmail,
+    dropdownPhone: dropdownPhone,
+    dropdownRole: dropdownRole,
+    dropdownAvatarFallback: dropdownAvatarFallback
+  });
+
+  if (dropdownName) {
+    dropdownName.textContent = userData.fullName;
+    console.log('Set dropdown name:', userData.fullName);
+  }
+  if (dropdownEmail) {
+    dropdownEmail.textContent = userData.email;
+    console.log('Set dropdown email:', userData.email);
+  }
+  if (dropdownPhone) {
+    dropdownPhone.textContent = userData.phone;
+    console.log('Set dropdown phone:', userData.phone);
+  }
+  if (dropdownRole) {
+    dropdownRole.textContent = userData.role;
+    console.log('Set dropdown role:', userData.role);
+  }
+  if (dropdownAvatarFallback) {
+    dropdownAvatarFallback.textContent = initials;
+    console.log('Set dropdown initials:', initials);
+  }
+
+  // Statistika ma'lumotlari
+  const statCustomers = document.getElementById('statCustomers');
+  const statDeals = document.getElementById('statDeals');
+  const statToday = document.getElementById('statToday');
+
+  console.log('Stats elements:', {
+    statCustomers: statCustomers,
+    statDeals: statDeals,
+    statToday: statToday
+  });
+
+  const stats = userData.stats || { customers: 0, deals: 0, today: 0 };
+
+  if (statCustomers) {
+    statCustomers.textContent = stats.customers || 0;
+    console.log('Set customers stat:', stats.customers || 0);
+  }
+  if (statDeals) {
+    statDeals.textContent = stats.deals || 0;
+    console.log('Set deals stat:', stats.deals || 0);
+  }
+  if (statToday) {
+    statToday.textContent = stats.today || 0;
+    console.log('Set today stat:', stats.today || 0);
+  }
+
+  console.log('Profile display updated successfully!');
+}
+
+// Statistikani yangilash funksiyasi
+function updateUserStats(type, value) {
+  const userData = getUserData();
+  if (!userData) return;
+
+  userData.stats = userData.stats || { customers: 0, deals: 0, today: 0 };
+
+  if (Object.prototype.hasOwnProperty.call(userData.stats, type)) {
+    userData.stats[type] = value;
+    saveUserData(userData);
+    updateProfileDisplay();
+  }
+}
+
+// Increment funksiyasi
+function incrementStat(type) {
+  const userData = getUserData();
+  if (!userData) return;
+
+  userData.stats = userData.stats || { customers: 0, deals: 0, today: 0 };
+
+  if (Object.prototype.hasOwnProperty.call(userData.stats, type)) {
+    userData.stats[type]++;
+    saveUserData(userData);
+    updateProfileDisplay();
+  }
+}
+
+/* ========== PROFILE DROPDOWN ========== */
+
+function initProfileDropdown() {
+  const profileTrigger = document.getElementById('profileTrigger');
+  const profileDropdown = document.getElementById('profileDropdown');
+
+  console.log('Init profile dropdown:', {
+    trigger: profileTrigger,
+    dropdown: profileDropdown
+  });
+
+  if (profileTrigger && profileDropdown) {
+    if (profileTrigger.dataset.dropdownBound === "true") {
+      return;
+    }
+
+    profileTrigger.dataset.dropdownBound = "true";
+
+    profileTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      profileDropdown.classList.toggle('active');
+      console.log('Dropdown toggled');
+    });
+
+    // Tashqarida bosish orqali yopish
+    document.addEventListener('click', (e) => {
+      if (!profileTrigger.contains(e.target) && !profileDropdown.contains(e.target)) {
+        profileDropdown.classList.remove('active');
+      }
+    });
+  }
+}
+
+/* ========== LOGOUT ========== */
+
+function initLogout() {
+  const logoutBtn = document.getElementById('logoutBtn');
+  console.log('Init logout button:', logoutBtn);
+
+  if (logoutBtn && logoutBtn.dataset.logoutBound !== "true") {
+    logoutBtn.dataset.logoutBound = "true";
+    logoutBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (confirm('Haqiqatan ham chiqmoqchimisiz?')) {
+        logout();
+      }
+    });
+  }
+}
+
+/* ========== INITIALIZATION ========== */
+
+function initDashboard() {
+  console.log('=== Initializing Dashboard ===');
+
+  // Auth tekshirish
+  if (!checkAuth()) {
+    return;
+  }
+
+  // Profilni yangilash
+  updateProfileDisplay();
+
+  // Dropdown va logout
+  initProfileDropdown();
+  initLogout();
+
+  console.log("=== Dashboard Initialized salom ===");
+  
+  getDashboardStatistics()
+}
+
+// Sahifa yuklanganda ishga tushirish
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initDashboard);
+} else {
+  initDashboard();
+}
+
+// Global qilib export qilish
+window.updateUserStats = updateUserStats;
+window.incrementStat = incrementStat;
+window.getUserData = getUserData;
+window.saveUserData = saveUserData;
+window.logout = logout;
+
+async function changePassword(oldPassword, newPassword) {
+  const Auth = window.AuthSystem;
+
+  if (!Auth || typeof Auth.changePassword !== "function") {
+    return { success: false, message: "Auth tizimi topilmadi!" };
+  }
+
+  return Auth.changePassword(oldPassword, newPassword);
+}
+
+window.changePassword = changePassword;
+
+// Change Password
+// ============================================================
+// 🔐 SECURITY TAB - boshqa kodlarga tegmaydi, mustaqil ishlaydi
+// ============================================================
+(function () {
+  function initSecurityTab() {
+    var changeBtn = document.getElementById("changePasswordBtn");
+    var changeForm = document.getElementById("changePasswordForm");
+    var saveBtn = document.getElementById("saveNewPasswordBtn");
+    var cancelBtn = document.getElementById("cancelPasswordBtn");
+    var oldPassInput = document.getElementById("oldPasswordInput");
+    var newPassInput = document.getElementById("newPasswordInput");
+    var confirmPassInput = document.getElementById("confirmPasswordInput");
+    var msgEl = document.getElementById("passwordMessage");
+
+    if (!changeBtn || !changeForm) return;
+    if (changeBtn.dataset.securityBound === "true") return;
+    changeBtn.dataset.securityBound = "true";
+
+    function showMsg(text, ok) {
+      if (!msgEl) return;
+      msgEl.textContent = text;
+      msgEl.style.display = "block";
+      msgEl.style.color = ok ? "#16a34a" : "#dc2626";
+    }
+
+    function reset() {
+      changeForm.style.display = "none";
+      changeBtn.textContent = "Parolni yangilash";
+      if (oldPassInput) oldPassInput.value = "";
+      if (newPassInput) newPassInput.value = "";
+      if (confirmPassInput) confirmPassInput.value = "";
+      if (msgEl) { msgEl.style.display = "none"; msgEl.textContent = ""; }
+    }
+
+    changeBtn.addEventListener("click", function () {
+      if (changeForm.style.display !== "none") {
+        reset();
+      } else {
+        changeForm.style.display = "block";
+        changeBtn.textContent = "Yopish";
+      }
+    });
+
+    if (cancelBtn) cancelBtn.addEventListener("click", reset);
+
+    if (saveBtn && saveBtn.dataset.passwordBound !== "true") {
+      saveBtn.dataset.passwordBound = "true";
+      saveBtn.addEventListener("click", async function () {
+        if (msgEl) { msgEl.style.display = "none"; }
+
+        var oldPass = oldPassInput ? oldPassInput.value : "";
+        var newPass = newPassInput ? newPassInput.value : "";
+        var confirmPass = confirmPassInput ? confirmPassInput.value : "";
+
+        if (!oldPass) return showMsg("Eski parolni kiriting!", false);
+        if (newPass.length < 8) return showMsg("Yangi parol kamida 8 ta belgi bo'lishi kerak!", false);
+        if (newPass !== confirmPass) return showMsg("Parollar mos kelmadi!", false);
+
+        var Auth = window.AuthSystem;
+        if (!Auth || typeof Auth.changePassword !== "function") {
+          return showMsg("Auth tizimi topilmadi!", false);
+        }
+
+        var result = await Auth.changePassword(oldPass, newPass);
+
+        if (result && result.success) {
+          showMsg("✅ Parol muvaffaqiyatli yangilandi!", true);
+          saveBtn.disabled = true;
+          setTimeout(function () { reset(); saveBtn.disabled = false; }, 2000);
+        } else {
+          showMsg((result && result.message) || "Xatolik yuz berdi!", false);
+        }
+      });
+    }
+  }
+
+  document.addEventListener(
+    "DOMContentLoaded",
+
+    function () {
+
+      // ELEMENTLAR
+      const changeBtn =
+        document.getElementById(
+          "changePasswordBtn"
+        )
+
+      const form =
+        document.getElementById(
+          "changePasswordForm"
+        )
+
+      const saveBtn =
+        document.getElementById(
+          "saveNewPasswordBtn"
+        )
+
+      const cancelBtn =
+        document.getElementById(
+          "cancelPasswordBtn"
+        )
+
+      const message =
+        document.getElementById(
+          "passwordMessage"
+        )
+
+      if (!changeBtn || !form || changeBtn.dataset.securityBound === "true") return
+      changeBtn.dataset.securityBound = "true"
+
+      // FORM OPEN
+      if (changeBtn) {
+
+        changeBtn.addEventListener(
+          "click",
+
+          function () {
+
+            form.style.display =
+              "block"
+
+          }
+
+        )
+
+      }
+
+      // CANCEL
+      if (cancelBtn) {
+
+        cancelBtn.addEventListener(
+          "click",
+
+          function () {
+
+            form.style.display =
+              "none"
+
+          }
+
+        )
+
+      }
+
+      // SAVE PASSWORD
+      if (saveBtn && saveBtn.dataset.passwordBound !== "true") {
+        saveBtn.dataset.passwordBound = "true";
+
+        saveBtn.addEventListener(
+          "click",
+
+          async function () {
+
+            // INPUTS
+            const oldPassword =
+              document.getElementById(
+                "oldPasswordInput"
+              ).value
+
+            const newPassword =
+              document.getElementById(
+                "newPasswordInput"
+              ).value
+
+            const confirmPassword =
+              document.getElementById(
+                "confirmPasswordInput"
+              ).value
+
+            // VALIDATION
+            if (
+              !oldPassword ||
+              !newPassword ||
+              !confirmPassword
+            ) {
+
+              showPasswordMessage(
+                "Barcha maydonlarni to'ldiring",
+                "red"
+              )
+
+              return
+
+            }
+
+            // PASSWORD CHECK
+            if (
+              newPassword !==
+              confirmPassword
+            ) {
+
+              showPasswordMessage(
+                "Yangi parollar mos emas",
+                "red"
+              )
+
+              return
+
+            }
+
+            // LENGTH CHECK
+            if (
+              newPassword.length < 8
+            ) {
+
+              showPasswordMessage(
+                "Parol kamida 8 ta belgi bo'lishi kerak",
+                "red"
+              )
+
+              return
+
+            }
+
+            // API REQUEST
+            const result =
+              await changePassword(
+                oldPassword,
+                newPassword
+              )
+
+            // SUCCESS
+            if (result.success) {
+
+              showPasswordMessage(
+                "Parol muvaffaqiyatli o'zgartirildi",
+                "green"
+              )
+
+              // CLEAR INPUTS
+              document.getElementById(
+                "oldPasswordInput"
+              ).value = ""
+
+              document.getElementById(
+                "newPasswordInput"
+              ).value = ""
+
+              document.getElementById(
+                "confirmPasswordInput"
+              ).value = ""
+
+            }
+
+            // ERROR
+            else {
+
+              showPasswordMessage(
+                result.message,
+                "red"
+              )
+
+            }
+
+          }
+
+        )
+
+      }
+
+      // MESSAGE FUNCTION
+      function showPasswordMessage(
+        text,
+        color
+      ) {
+
+        message.style.display =
+          "block"
+
+        message.textContent =
+          text
+
+        message.style.color =
+          color
+
+      }
+
+    }
+  )
+
+  // DOM tayyor bo'lganda ishga tushir
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initSecurityTab);
+  } else {
+    initSecurityTab();
+  }
+})();
+
+// Backend DASHBOARD API
+// DASHBOARD MANAGER
+var DashboardStatisticsManager = {
+
+  init: async function () {
+
+    console.log(
+      "🚀 DASHBOARD INIT"
+    )
+
+    // API LOAD
+    const data =
+      await getDashboardStatistics()
+
+    // AGAR DATA KELSA
+    if (data) {
+
+      this.updateDashboard(
+        data
+      )
+
+    }
+
+  },
+
+  // MONEY FORMAT
+  formatMoney: function (amount) {
+
+    if (!amount) {
+      return "0"
+    }
+
+    return Number(amount)
+      .toLocaleString(
+        "uz-UZ"
+      )
+
+  },
+
+  // DASHBOARD UPDATE
+  updateDashboard: function (data) {
+
+    console.log(
+      "🎨 DASHBOARD UI UPDATE"
+    )
+
+    console.log(data)
+
+    // 1. OYLIK TUSHUM
+    const revenueElement =
+      document.querySelector(
+        '[data-key="totalRevenue"]'
+      )
+
+    if (revenueElement) {
+
+      revenueElement.innerHTML =
+        `
+                ${this.formatMoney(
+          data.monthly_revenue
+        )}
+                <small>UZS</small>
+                `
+
+    }
+
+    // REVENUE CHANGE
+    const revenueChange =
+      document.getElementById(
+        "monthlyRevenueChange"
+      )
+
+    if (revenueChange) {
+
+      revenueChange.textContent =
+        `+${data.monthly_revenue_growth}% o'sish`
+
+    }
+
+    // 2. DAILY SALES
+    const dailySales =
+      document.getElementById(
+        "dailySalesCounter"
+      )
+
+    if (dailySales) {
+
+      dailySales.innerHTML =
+        `
+                ${this.formatMoney(
+          data.daily_sales
+        )}
+                <small>UZS</small>
+                `
+
+    }
+
+    // DAILY CHANGE
+    const dailyChange =
+      document.getElementById(
+        "dailySalesChange"
+      )
+
+    if (dailyChange) {
+
+      dailyChange.textContent =
+        `${data.daily_sales_change}% o'zgarish`
+
+    }
+
+    // 3. MONTHLY PROFIT
+    const profitElement =
+      document.querySelector(
+        '[data-key="totalProfit"]'
+      )
+
+    if (profitElement) {
+
+      profitElement.innerHTML =
+        `
+                ${this.formatMoney(
+          data.monthly_profit
+        )}
+                <small>UZS</small>
+                `
+
+    }
+
+    // 4. INVENTORY BALANCE
+    const inventoryElement =
+      document.querySelector(
+        '[data-key="inventoryBalance"]'
+      )
+
+    if (inventoryElement) {
+
+      inventoryElement.innerHTML =
+        `
+                ${this.formatMoney(
+          data.inventory_balance
+        )}
+                <small>UZS</small>
+                `
+
+    }
+
+  },
+
+  // OVERDUE UI
+  updateOverdueCards: function (
+    data
+  ) {
+
+    const container =
+      document.getElementById(
+        "overdueCards"
+      )
+
+    if (!container) return
+
+    container.innerHTML =
+      `
+            <div class="overdue-card">
+
+                <h4>
+                    ${data.overdue_count}
+                </h4>
+
+                <p>
+                    Muddati o'tgan to'lovlar
+                </p>
+
+                <strong>
+                    ${this.formatMoney(
+        data.overdue_payments
+      )} UZS
+                </strong>
+
+            </div>
+            `
+
+  },
+
+  // LOW STOCK UI
+  updateLowStock: function (
+    data
+  ) {
+
+    const container =
+      document.getElementById(
+        "lowStockContainer"
+      )
+
+    if (!container) return
+
+    container.innerHTML =
+      `
+            <div class="low-stock-item">
+
+                <strong>
+                    ${data.low_stock_count}
+                </strong>
+
+                <p>
+                    Kam qolgan mahsulotlar
+                </p>
+
+            </div>
+            `
+
+  }
+
+}
+
+// Backend DASHBOARD API 
+async function getDashboardStatistics() {
+    console.log("📊 Dashboard API START");
+    try {
+        const response = await window.crmApi.get("/api/v1/dashboard/stats");
+        console.log("🔥 DASHBOARD API ISHLADI");
+        console.log(response.data);
+
+        // UI UPDATE
+        DashboardStatisticsManager.updateDashboard(response.data);
+
+        return response.data;
+    } catch (error) {
+        console.error("❌ DASHBOARD API ERROR", error);
+        return null;
+    }
+}
+
+// Automatically bind to window
+window.getDashboardStatistics = getDashboardStatistics;
